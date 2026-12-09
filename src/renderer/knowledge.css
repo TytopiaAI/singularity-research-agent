@@ -100,8 +100,15 @@
 .project-chat-stop { display:inline-flex; align-items:center; gap:4px; }
 .project-chat-context { font-size:12px; color:var(--muted); }
 .project-chat-mention { position:relative; }
-.project-chat .project-chat-at { display:grid; place-items:center; width:34px; height:30px; min-width:34px; padding:0; border:1px solid color-mix(in srgb, var(--danger) 42%, var(--line)); border-radius:8px; background:color-mix(in srgb, var(--danger) 7%, transparent); box-shadow:none; color:var(--danger); font-size:16px; font-weight:650; line-height:1; }
-.project-chat .project-chat-at:hover,.project-chat .project-chat-at[aria-expanded="true"] { color:var(--danger); background:var(--danger-soft); border-color:var(--danger); }
+.project-chat .project-chat-at { display:grid; place-items:center; width:30px; height:30px; min-width:30px; min-height:30px; padding:0; border:0; border-radius:8px; background:var(--accent-fill); box-shadow:none; color:#fff; font-size:15px; font-weight:650; line-height:1; }
+.project-chat .project-chat-at:hover,.project-chat .project-chat-at[aria-expanded="true"] { color:#fff; background:var(--accent-fill-hover); border-color:transparent; }
+.project-chat-model { width:16px; height:16px; display:block; color:var(--text); }
+.project-chat-model path { fill:currentColor; }
+.project-chat-model-fallback { display:grid; place-items:center; width:16px; height:16px; border-radius:4px; background:var(--text); color:var(--glass-card,#fff); font-size:10px; font-weight:650; line-height:1; }
+.project-chat-status { position:relative; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; flex:none; }
+.project-chat-status-text { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.project-chat .is-spinning { animation:project-chat-spin 1s linear infinite; }
+@keyframes project-chat-spin { to { transform:rotate(360deg); } }
 .project-chat-mention > div { position:absolute; z-index:7; bottom:calc(100% + 8px); left:0; width:min(340px,74vw); max-height:280px; overflow:auto; display:grid; gap:2px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--glass-menu,var(--glass-card)); box-shadow:var(--float-shadow,none); }
 .project-chat-mention > div > p { margin:8px 0 2px; font-size:11px; color:var(--muted); }
 .project-chat-mention > div > p:first-of-type { margin-top:6px; }
@@ -140,7 +147,7 @@
 .project-chat-input textarea { width:100%; min-height:52px; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--text); padding:2px 0; font:inherit; font-size:15px; line-height:1.6; resize:none; }
 .project-chat-input textarea:focus { outline:none; border:0; box-shadow:none; }
 .project-chat-composer-bar { display:flex; align-items:center; gap:8px; min-width:0; }
-.project-chat-composer-bar .primary { width:34px; height:34px; margin-left:4px; border-radius:50%; padding:0; }
+.project-chat-composer-bar .primary { width:30px; height:30px; min-width:30px; min-height:30px; margin-left:4px; padding:0; border-radius:8px; }
 .project-brief { display:flex; flex-wrap:wrap; gap:4px 18px; margin:8px 0 0; max-width:46rem; }
 .project-brief > div { display:flex; gap:8px; min-width:0; max-width:100%; align-items:baseline; font-size:13px; line-height:1.5; }
 .project-brief dt { flex:none; color:var(--muted); font-weight:500; }
@@ -210,30 +217,30 @@
   border-bottom-color: currentColor;
 }
 .research-project-page .project-chat-composer-bar { gap: 2px; }
-.research-project-page .project-chat .project-chat-at,
 .research-project-page .project-chat-papers > button,
 .research-project-page .project-chat-sync,
 .research-project-page .project-chat-stop {
-  height: 28px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 8px;
   background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 500;
 }
-.research-project-page .project-chat .project-chat-at { width: 28px; min-width: 28px; padding: 0; font-size: 14px; font-weight: 600; }
-.research-project-page .project-chat .project-chat-at:hover,
-.research-project-page .project-chat .project-chat-at[aria-expanded="true"],
+.research-project-page .project-chat-papers > button { min-width: 28px; padding: 0 6px; }
+.research-project-page .project-chat-sync,
+.research-project-page .project-chat-stop { width: 28px; min-width: 28px; }
 .research-project-page .project-chat-papers > button:hover,
 .research-project-page .project-chat-papers > button[aria-expanded="true"],
 .research-project-page .project-chat-sync:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); border-color: transparent;
 }
-.research-project-page .project-chat-field { gap: 4px; font-size: 12px; color: var(--muted); }
+.research-project-page .project-chat-field { gap: 2px; font-size: 12px; color: var(--muted); }
 .research-project-page .project-chat-field select {
-  width: auto; max-width: 148px; height: 28px; min-height: 28px; padding: 0 4px;
+  width: auto; max-width: 88px; height: 28px; min-height: 28px; padding: 0 2px;
   border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--text); font-size: 12px;
 }
 .research-project-page .project-chat-field select:hover { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: transparent; }
 .research-project-page .project-chat-status { color: var(--faint); font-size: 12px; }
 .research-project-page .project-chat-composer-bar .primary {
-  width: 30px; height: 30px; margin-left: 6px; border-radius: 50%; box-shadow: none;
+  width: 30px; height: 30px; min-width: 30px; min-height: 30px; margin-left: 6px; padding: 0; border-radius: 8px; box-shadow: none;
 }
 .research-project-page .research-chip {
   min-height: 28px; padding: 0 10px; border-radius: 999px;
@@ -284,6 +291,7 @@
 @media (max-width: 980px) { .project-idea-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   .project-chat-row.assistant.pending p { font-style: normal; }
+  .project-chat .is-spinning { animation: none; }
   .research-project-page .research-tool:active,
   .research-project-page .research-icon:active,
   .research-project-page .research-chip:active { scale: 1; }

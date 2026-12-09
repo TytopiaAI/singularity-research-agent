@@ -44,7 +44,8 @@ it('renders the conversation with tool rows and the linked-paper context', async
     expect(host.querySelector('.project-chat-row.user p')?.textContent).toContain('validate grounding')
     expect(host.querySelector('.project-chat-row.assistant p')?.textContent).toContain('shuffled-image control')
     expect(host.querySelector('.project-chat-tool span')?.textContent).toBe('paper_read_pages')
-    expect(host.querySelector('.project-chat-context')?.textContent).toContain('1 篇关联论文')
+    expect(host.querySelector('.project-chat-papers button')?.getAttribute('title')).toContain('1 篇关联论文')
+    expect(host.querySelector('.project-chat-context')?.textContent).toBe('1')
     expect([...host.querySelectorAll('.project-chat-stop')]).toHaveLength(0)
   } finally { await act(async () => root.unmount()); host.remove() }
 })
@@ -87,15 +88,15 @@ it('mentions a library paper and a surveyed field from the @ menu', async () => 
   const root = createRoot(host)
   await act(async () => { root.render(<ProjectChat project={{ ...project, paperIds: [] }} linkedPapers={[]} library={[{ id: 'paper', title: 'Paper A' }]} onTogglePaper={onTogglePaper} />) })
   try {
-    const at = host.querySelector<HTMLButtonElement>('[aria-label="提及论文或领域"]')!
+    const at = host.querySelector<HTMLButtonElement>('.project-chat-at')!
     expect(at.textContent).toBe('@')
     await act(async () => { at.click() })
+    const input = host.querySelector<HTMLTextAreaElement>('[aria-label="项目对话输入"]')!
     expect(host.textContent).toContain('Paper A')
     expect(host.textContent).toContain('异常检测')
     const paperBox = [...host.querySelectorAll<HTMLInputElement>('.project-chat-mention input[type="checkbox"]')].find((input) => input.parentElement?.textContent?.includes('Paper A'))!
     await act(async () => { paperBox.click() })
     expect(onTogglePaper).toHaveBeenCalledWith('paper', true)
-    const input = host.querySelector<HTMLTextAreaElement>('[aria-label="项目对话输入"]')!
     expect(input.value).toContain('@《Paper A》')
     const field = [...host.querySelectorAll<HTMLButtonElement>('.project-chat-mention button')].find((button) => button.textContent === '异常检测')!
     await act(async () => { field.click() })

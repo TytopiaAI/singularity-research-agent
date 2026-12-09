@@ -12,6 +12,12 @@ const request: ResearchRequest = { mode: 'survey', topics: ['异常检测'], ins
 const sentence = 'Our model evaluates held-out anomalies against independent baselines.'
 const candidate = (n = 0): ResearchCandidate => ({ id: `arxiv:2609.1234${n}`, arxivId: `2609.1234${n}`, title: `Method ${n} for grounded anomalies`, authors: 'Researcher', abstract: sentence, evidence: sentence, evidenceKind: 'full-text', url: `https://arxiv.org/abs/2609.1234${n}`, venue: n < 2 ? 'CVPR' : 'arXiv 预印本', date: '2026-09-01', group: n < 2 ? 'published' : 'preprint', roles: n === 4 ? ['inspiration'] : ['core'], topics: ['异常检测'] })
 const analysis = (s: ResearchCandidate) => ({ sourceId: s.id, summary: '通过独立基线评估异常检测模型。', method: '用模型评估留出的异常。', datasets: '摘要未提供数据集名称。', evaluation: '与独立基线比较，具体指标待核查。', contribution: 'substantive', contributionReason: '独立基线支持有界的贡献判断。', risks: '原文未明确报告泄漏排查，需核验划分。', transfer: '可测试对跨领域异常的迁移，属于推演。', evidence: [{ claim: '模型与独立基线比较。', quote: sentence }] })
+const surveyMap = {
+  trends: ['正式发表开始把独立划分写成前提。', '预印本把解释性定位当成新问题，但还没有共同基准。'],
+  tree: [{ name: '重建误差', note: '用正常样本重建失败来标异常。', children: [{ name: '记忆库', note: '用存下来的正常特征代替端到端重建。' }] }, { name: '评估协议', note: '比较的是划分和基线，不是新的检测机制。' }],
+  frontier: ['预印本还没证明跨数据集阈值可以迁移。', '解释性输出还没有可复核的人工协议。'],
+  openProblems: ['多篇论文都写到划分泄漏，但给出独立核验的很少。', '把不同数据集的分数放在一起比较，这个缺口尚未被这批论文证实。'],
+}
 const roots: string[] = [], services: ResearchExplorer[] = []
 afterEach(async () => { await Promise.all(services.splice(0).map(s => s.close())); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
 describe('source-grounded research exploration', () => {
@@ -53,7 +59,7 @@ describe('source-grounded research exploration', () => {
     const reply = vi.fn(async (_system: string, prompt: string) => {
       if (prompt.startsWith('为用户筛选')) return JSON.stringify({ ids: sources.map(s => s.id) })
       if (prompt.includes('以简体中文分析')) return JSON.stringify(analysis(sources.find(s => prompt.includes(`"sourceId":"${s.id}"`))!))
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, collect, async () => {}); services.push(service)
     const field = service.fields.create('异常检测')
@@ -117,7 +123,7 @@ describe('source-grounded research exploration', () => {
         if (source.id === sources[0].id) return JSON.stringify({ ...analysis(source), evidence: [{ claim: '不存在的论断内容。', quote: 'This quote is fabricated and absent.' }] })
         return JSON.stringify(analysis(source))
       }
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, async () => ({ sources, warnings: [] }), async () => {}); services.push(service)
     service.start(request)
@@ -139,7 +145,7 @@ describe('source-grounded research exploration', () => {
         if (source.id === sources[0].id || source.id === sources[1].id) return JSON.stringify({ ...analysis(source), evidence: [{ claim: '不存在的论断内容。', quote: 'This quote is fabricated and absent.' }] })
         return JSON.stringify(analysis(source))
       }
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, async () => ({ sources, warnings: [] }), async () => {}); services.push(service)
     service.start(request)
@@ -156,7 +162,7 @@ describe('source-grounded research exploration', () => {
       // Two ids for a five-paper request used to invalidate the whole collection.
       if (prompt.startsWith('为用户筛选')) return JSON.stringify({ ids: sources.slice(0, 2).map(s => s.id) })
       if (prompt.includes('以简体中文分析')) return JSON.stringify(analysis(sources.find(s => prompt.includes(`"sourceId":"${s.id}"`))!))
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, async () => ({ sources, warnings: [] }), async () => {}); services.push(service)
     service.start(request)
@@ -174,7 +180,7 @@ describe('source-grounded research exploration', () => {
     const reply = vi.fn(async (_system: string, prompt: string) => {
       if (prompt.startsWith('为用户筛选')) return JSON.stringify({ ids: sources.map(s => s.id) })
       if (prompt.includes('以简体中文分析')) return JSON.stringify(analysis(sources.find(s => prompt.includes(`"sourceId":"${s.id}"`))!))
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, async () => ({ sources, warnings: [] }), async () => {}); services.push(service)
     const started = service.start(request)
@@ -200,7 +206,7 @@ describe('source-grounded research exploration', () => {
     const importer = vi.fn(async (file: string) => { expect(fs.readFileSync(file, 'utf8')).toContain('%PDF-'); return { id: 'local-paper' } })
     const papers = { databasePath: path.join(paths.database, 'test.sqlite'), list: async () => [], import: importer } as unknown as PaperRepository
     const source = candidate()
-    const service = new ResearchExplorer(paths, papers, async (_s, prompt) => JSON.stringify(prompt.startsWith('为用户筛选') ? { ids: [source.id] } : prompt.startsWith('以简体') ? analysis(source) : { overview: '独立基线支持有界研究。', bottlenecks: '目前的局限是评估划分仍待独立核验。', insights: ['推演一。', '推演二。'] }), async () => ({ sources: [source], warnings: [] }), async () => {}); services.push(service)
+    const service = new ResearchExplorer(paths, papers, async (_s, prompt) => JSON.stringify(prompt.startsWith('为用户筛选') ? { ids: [source.id] } : prompt.startsWith('以简体') ? analysis(source) : { overview: '独立基线支持有界研究。', bottlenecks: '目前的局限是评估划分仍待独立核验。', insights: ['推演一。', '推演二。'], ...surveyMap }), async () => ({ sources: [source], warnings: [] }), async () => {}); services.push(service)
     const run = service.start({ ...request, mode: 'recommend' }); await vi.waitFor(() => expect(service.list()[0].status).toBe('complete'))
     const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('%PDF-1.7\nTest fixture'))
     try {
@@ -236,7 +242,7 @@ describe('source-grounded research exploration', () => {
     const reply = vi.fn(async (_system: string, prompt: string) => {
       if (prompt.startsWith('为用户筛选')) return JSON.stringify({ ids: prompt.includes('追加新论文') ? added.map(s => s.id) : first.map(s => s.id) })
       if (prompt.includes('以简体中文分析')) return JSON.stringify(analysis(all.find(s => prompt.includes(`"sourceId":"${s.id}"`))!))
-      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '通过方法谱系比较评估边界。', bottlenecks: '评估划分和跨数据集比较仍是主要局限，泄漏排查多未报告。', insights: ['推演：比较跨领域异常的迁移。', '推演：验证独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, collect, async () => {}); services.push(service)
     const started = service.start(request)
@@ -254,5 +260,23 @@ describe('source-grounded research exploration', () => {
     expect(after.progress).toContain('新增 5 篇')
     expect(after.warnings.some(warning => warning.includes('本次更新追加'))).toBe(true)
     expect(collect).toHaveBeenCalledTimes(2)
+  })
+  it('sends the field survey skill and stores the classification map', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'research-skill-')); roots.push(root)
+    const paths = createAppPaths({ resourceRoot: process.cwd(), dataRoot: path.join(root, 'data') })
+    const papers = { databasePath: path.join(paths.database, 'test.sqlite'), list: async () => [] } as unknown as PaperRepository
+    const source = candidate(0)
+    let sawSkill = false
+    const service = new ResearchExplorer(paths, papers, async (systemPrompt, prompt) => {
+      if (prompt.includes('基于下面已经核验')) sawSkill = systemPrompt.includes('Field survey') && systemPrompt.includes('open problem')
+      if (prompt.startsWith('为用户筛选')) return JSON.stringify({ ids: [source.id] })
+      if (prompt.includes('以简体中文分析')) return JSON.stringify(analysis(source))
+      return JSON.stringify({ overview: '发展分为两段。\n\n顶会与预印本分开写。', bottlenecks: '领域局限仍是评估划分，预印本不能当成顶会结论。', insights: ['推演：补一个能证伪的对照。', '推演：核验独立划分。'], ...surveyMap })
+    }, async () => ({ sources: [source], warnings: [] }), async () => {}); services.push(service)
+    service.start(request)
+    await vi.waitFor(() => expect(service.list()[0].status).toBe('complete'))
+    expect(sawSkill).toBe(true)
+    expect(service.list()[0].survey?.tree.map((node) => node.name)).toEqual(['重建误差', '评估协议'])
+    expect(service.list()[0].survey?.openProblems).toHaveLength(2)
   })
 })

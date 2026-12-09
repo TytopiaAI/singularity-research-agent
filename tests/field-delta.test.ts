@@ -17,6 +17,12 @@ const candidate = (n: number, evidenceKind: 'full-text' | 'abstract' = 'full-tex
   venue: n < 2 ? 'CVPR' : 'arXiv 预印本', date: '2026-09-01', group: n < 2 ? 'published' : 'preprint',
   roles: ['core'], topics: ['anomaly detection'],
 })
+const surveyMap = {
+  trends: ['正式发表开始把独立划分写成前提。', '预印本把解释性定位当成新问题，但还没有共同基准。'],
+  tree: [{ name: '重建误差', note: '用正常样本重建失败来标异常。', children: [{ name: '记忆库', note: '用存下来的正常特征代替端到端重建。' }] }, { name: '评估协议', note: '比较的是划分和基线，不是新的检测机制。' }],
+  frontier: ['预印本还没证明跨数据集阈值可以迁移。', '解释性输出还没有可复核的人工协议。'],
+  openProblems: ['多篇论文都写到划分泄漏，但给出独立核验的很少。', '把不同数据集的分数放在一起比较，这个缺口尚未被这批论文证实。'],
+}
 const analysis = (source: ResearchCandidate) => ({
   sourceId: source.id, summary: '通过独立基线评估异常检测模型。', method: '用模型评估留出的异常。',
   datasets: '摘要未提供数据集名称。', evaluation: '与独立基线比较，具体指标待核查。',
@@ -123,7 +129,7 @@ describe('delta follow-up run', () => {
         const kinds = ['development', 'development', 'development', 'development', 'evaluation', 'insight', 'insight', 'insight']
         return JSON.stringify({ sections: kinds.map((kind, i) => ({ title: `第 ${i + 1} 节`, kind, body: '基于已收录论文的综合结论。', sourceIds: [ids[i % Math.max(ids.length, 1)]].filter(Boolean) })) })
       }
-      return JSON.stringify({ overview: '独立基线仍是评估边界的关键。', bottlenecks: '跨数据集比较与泄漏排查仍是主要局限，部分细节待核验。', insights: ['推演：验证跨数据集迁移。', '推演：补独立划分的评估变化。'] })
+      return JSON.stringify({ overview: '独立基线仍是评估边界的关键。', bottlenecks: '跨数据集比较与泄漏排查仍是主要局限，部分细节待核验。', insights: ['推演：验证跨数据集迁移。', '推演：补独立划分的评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, collect, async () => {}); services.push(service)
     const field = service.fields.create('异常检测')
@@ -167,7 +173,7 @@ describe('delta follow-up run', () => {
         const kinds = ['development', 'development', 'development', 'development', 'evaluation', 'insight', 'insight', 'insight']
         return JSON.stringify({ sections: kinds.map((kind, i) => ({ title: `第 ${i + 1} 节`, kind, body: '基于已收录论文的综合结论。', sourceIds: [ids[i % Math.max(ids.length, 1)]].filter(Boolean) })) })
       }
-      return JSON.stringify({ overview: '独立基线仍是评估边界的关键。', bottlenecks: '跨数据集比较与泄漏排查仍是主要局限，细节待核验。', insights: ['推演：验证迁移。', '推演：补评估变化。'] })
+      return JSON.stringify({ overview: '独立基线仍是评估边界的关键。', bottlenecks: '跨数据集比较与泄漏排查仍是主要局限，细节待核验。', insights: ['推演：验证迁移。', '推演：补评估变化。'], ...surveyMap })
     })
     const service = new ResearchExplorer(paths, papers, reply, collect, async () => {}); services.push(service)
     const field = service.fields.create('异常检测')

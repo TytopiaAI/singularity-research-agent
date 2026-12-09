@@ -74,6 +74,19 @@ async function main() {
   const js = code => win.webContents.executeJavaScript(code, true)
   await until(() => js('Boolean(window.singularity && document.querySelector(".main-content"))').catch(() => false), 'shell')
   await until(() => js('window.singularity.runtime.get().then(s => s.phase === "ready")'), 'runtime')
+  const expectedHarness = require('../package.json').dependencies['@deepseek-ai/dsh']
+  assert.equal(require('@deepseek-ai/dsh/package.json').version, expectedHarness)
+  assert.equal(await js('window.singularity.runtime.get().then(s => s.harnessVersion)'), expectedHarness)
+  await until(async () => {
+    const step = await js(`(() => {
+      const guide = document.querySelector('.welcome-guide')
+      if (!guide) return localStorage.getItem('singularity-welcome-complete') === 'done'
+      const button = [...guide.querySelectorAll('button')].find(item => ['下一步', '跳过', '进入 Singularity'].includes(item.textContent.trim()))
+      button?.click()
+      return false
+    })()`)
+    return step
+  }, 'first-run welcome completed')
   const native = () => win.contentView.children.find(view => view.webContents && view.webContents !== win.webContents)
   await until(() => native() && !native().webContents.isLoading(), 'assistant')
   const njs = code => native().webContents.executeJavaScript(code, true)
@@ -97,6 +110,7 @@ async function main() {
   }
   await until(() => njs('Boolean(document.querySelector("#singularity-chat-appearance"))'), 'native picker')
   await until(() => njs('Boolean(document.querySelector("#singularity-rail-toggle"))'), 'top-left rail control')
+  await until(() => njs('document.querySelector(".pI_x6G_frame")?.getBoundingClientRect().width > 400'), 'assistant pane sized')
   contents().setBackgroundThrottling(false)
 
   // The main pane's colour is intentionally theme-dependent; only its geometry is fixed.

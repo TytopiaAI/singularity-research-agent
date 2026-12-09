@@ -564,12 +564,19 @@ export class PaperRepository {
     return this.writingTemplateBinding(binding.projectId)!
   }
 
-  createWritingParagraph(projectId: string, section: WritingSectionKey, groupId:string|null=null): WritingParagraph {
+  createWritingParagraph(projectId: string, section: WritingSectionKey, groupId:string|null=null, role: import('../shared/writing').ParagraphRole='body'): WritingParagraph {
     this.validateWritingTarget(projectId, section)
     this.validateWritingGroup(projectId,section,groupId)
+    if(role!=='body'&&role!=='abstract'&&role!=='caption')throw new Error('段落职责无效。')
     const position = Number((this.db.prepare('SELECT COALESCE(MAX(position),0)+1 AS next FROM writing_paragraphs WHERE project_id=? AND section_key=? AND group_id IS ?').get(projectId,section,groupId) as Row).next)
     const now = new Date().toISOString(), id = crypto.randomUUID()
-    this.db.prepare('INSERT INTO writing_paragraphs (id,project_id,section_key,position,title,draft_text,current_version_id,created_at,updated_at,group_id) VALUES (?,?,?,?,?,?,NULL,?,?,?)').run(id,projectId,section,position,`段落 ${position}`,'',now,now,groupId)
+    this.db.prepare('INSERT INTO writing_paragraphs (id,project_id,section_key,position,title,draft_text,current_version_id,created_at,updated_at,group_id,role) VALUES (?,?,?,?,?,?,NULL,?,?,?,?)').run(id,projectId,section,position,`段落 ${position}`,'',now,now,groupId,role)
+    return this.writingParagraph(id)!
+  }
+  setWritingParagraphRole(id: string, role: import('../shared/writing').ParagraphRole): WritingParagraph {
+    if(role!=='body'&&role!=='abstract'&&role!=='caption')throw new Error('段落职责无效。')
+    const result=this.db.prepare('UPDATE writing_paragraphs SET role=?,updated_at=? WHERE id=?').run(role,new Date().toISOString(),id)
+    if(!result.changes)throw new Error('段落不存在。')
     return this.writingParagraph(id)!
   }
 
@@ -639,6 +646,7 @@ export class PaperRepository {
     const versions = (this.db.prepare('SELECT * FROM writing_paragraph_versions WHERE paragraph_id=? ORDER BY version_number').all(id) as Row[])
       .map((item) => this.writingParagraphVersionFromRow(item))
     return { id, projectId:String(row.project_id), section:String(row.section_key) as WritingSectionKey,
+      role:row.role==='abstract'||row.role==='caption'?row.role:'body',
       groupId:row.group_id?String(row.group_id):null,finalized:!!row.finalized_version_id,finalizedVersionId:row.finalized_version_id?String(row.finalized_version_id):null,
       position:Number(row.position), title:String(row.title), draftText:String(row.draft_text),
       currentVersionId:row.current_version_id ? String(row.current_version_id) : null,
@@ -988,6 +996,10 @@ export class PaperRepository {
         ${add('writing_paragraph_versions','request_mode',"TEXT NOT NULL DEFAULT 'polish'")}
         ${add('writing_paragraph_versions','feedback',"TEXT NOT NULL DEFAULT ''")}
         PRAGMA user_version=13; COMMIT;`)
+    }
+    if(version<14){
+      const exists=(this.db.prepare('PRAGMA table_info(writing_paragraphs)').all() as Row[]).some(r=>r.name==='role')
+      this.db.exec(`BEGIN IMMEDIATE; ${exists?'':"ALTER TABLE writing_paragraphs ADD COLUMN role TEXT NOT NULL DEFAULT 'body';"} PRAGMA user_version=14; COMMIT;`)
     }
   }
 }

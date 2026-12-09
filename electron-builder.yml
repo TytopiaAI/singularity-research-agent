@@ -20,8 +20,11 @@ files:
   - packages/harness-extension/review.js
   - packages/harness-extension/answer-colors.js
   - packages/harness-extension/client.js
+  - packages/harness-extension/ideas.js
   - runtime/**/*
   - skills/bilingual-academic-paragraph/SKILL.md
+  - skills/research-idea/SKILL.md
+  - skills/field-survey/SKILL.md
   - from: build/app-update.json
     to: singularity-update.json
   - third-party/harness/LICENSE

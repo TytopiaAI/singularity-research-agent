@@ -1,9 +1,68 @@
 .writing-page{--chapter-color:#7198bd}
-.writing-page .page-header h1 { font-size: 32px; font-weight: 560; letter-spacing: -.04em; }
-.writing-page .writing-section-tabs { gap: 0; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
-.writing-section-tabs button{border:0;border-radius:0;border-bottom:2px solid transparent!important;background:transparent;box-shadow:none}
-.writing-section-tabs button.active{border-bottom-color:var(--chapter-color)!important;background:transparent!important;color:var(--text)}
-.writing-section-tabs button::before{display:none}
+.writing-page .page-header { align-items: center; margin-bottom: 22px; }
+.writing-page .page-header p { margin: 0; color: var(--muted); font-size: 13px; }
+.writing-page .writing-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.writing-page .writing-tool {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--glass-card) 82%, transparent);
+  color: var(--text); box-shadow: var(--highlight);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+.writing-page .writing-tool:hover:not(:disabled) { background: color-mix(in srgb, var(--glass-strong) 78%, transparent); }
+.writing-page .writing-tool.primary { background: var(--accent-fill); color: #fff; border-color: transparent; }
+.writing-page .writing-tool.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
+.writing-page .writing-tool:active:not(:disabled), .writing-page .writing-icon:active:not(:disabled), .writing-page .paragraph-star:active:not(:disabled) { scale: .97; }
+.writing-page .writing-section-tabs {
+  display: flex; gap: 4px; width: fit-content; max-width: 100%; flex-wrap: wrap;
+  margin: 8px 0 18px; padding: 4px;
+  border: 1px solid var(--glass-border); border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-card) 74%, transparent);
+  box-shadow: var(--highlight); backdrop-filter: blur(18px) saturate(140%);
+}
+.writing-page .writing-section-tabs button {
+  min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: transparent; box-shadow: none; color: var(--muted);
+}
+.writing-page .writing-section-tabs button::before { display: none; }
+.writing-page .writing-section-tabs button:hover { background: color-mix(in srgb, var(--glass-strong) 55%, transparent); color: var(--text); }
+.writing-page .writing-section-tabs button.active {
+  background: color-mix(in srgb, var(--glass-strong) 90%, white); color: var(--text);
+  box-shadow: var(--highlight), 0 8px 18px rgba(35, 39, 46, .06);
+}
+.writing-page .writing-project-list {
+  gap: 4px; padding: 14px 10px; border: 1px solid var(--glass-border); border-radius: 22px;
+  background: color-mix(in srgb, var(--glass-card) 78%, transparent);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+.writing-page .writing-project-form, .writing-page .writing-manuscript, .writing-page .paragraph-empty {
+  border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--glass-card) 82%, transparent);
+  box-shadow: var(--highlight), var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+.writing-page .writing-manuscript { margin: 8px 0 18px; padding: 18px 20px; border-radius: 22px; }
+.writing-page .writing-manuscript header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.writing-page .writing-manuscript h2 { margin: 2px 0 0; font-size: 22px; font-weight: 560; letter-spacing: -.03em; }
+.writing-page .writing-manuscript pre {
+  margin: 12px 0 0; padding: 16px 18px; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: 16px; background: color-mix(in srgb, var(--glass-field) 88%, transparent);
+  color: var(--text); font: 15px/1.85 var(--font-sans);
+}
+.writing-page .writing-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.writing-page .writing-add label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.writing-page .paragraph-card { transition: transform .18s ease, box-shadow .18s ease; }
+.writing-page .paragraph-card.is-final { box-shadow: var(--highlight), 0 0 0 1px color-mix(in srgb, #c59a45 45%, transparent), var(--glass-shadow); }
+.writing-page .paragraph-stage { flex: none; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--glass-strong) 70%, transparent); color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+.writing-page .paragraph-stage[data-final] { color: #8a6a28; background: color-mix(in srgb, #c59a45 18%, transparent); }
+.writing-page .paragraph-loop { margin: 0 18px 4px; color: var(--muted); font-size: 12px; }
+.writing-page .writing-icon { width: 30px; height: 30px; padding: 0; border-radius: 999px; border: 1px solid var(--glass-border); background: color-mix(in srgb, var(--glass-card) 80%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .writing-page .writing-tool:active, .writing-page .writing-icon:active, .writing-page .paragraph-star:active { scale: 1; }
+}
 .writing-page .paragraph-input textarea { font-size: 15.5px; line-height: 1.85; }
 .writing-page .writing-project-heading h2 { font-size: 26px; font-weight: 560; letter-spacing: -.03em; }
 .writing-outline-group{border-left:2px solid color-mix(in srgb,var(--chapter-color) 28%,transparent);padding:0 0 8px 18px;margin:20px 0}

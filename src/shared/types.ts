@@ -169,6 +169,7 @@ export interface WritingParagraphVersion {
   updatedAt: string
 }
 export interface WritingParagraph {
+  role?: import('./writing').ParagraphRole
   groupId?: string | null
   finalized?: boolean
   finalizedVersionId?: string | null
@@ -348,7 +349,8 @@ export interface SingularityApi {
   }
   writing: import('./writing').WritingWorkflowApi & {
     paragraphs(projectId: string, section: WritingSectionKey): Promise<WritingParagraph[]>
-    addParagraph(projectId: string, section: WritingSectionKey, groupId?:string|null): Promise<WritingParagraph>
+    addParagraph(projectId: string, section: WritingSectionKey, groupId?:string|null, role?: import('./writing').ParagraphRole): Promise<WritingParagraph>
+    setParagraphRole(id: string, role: import('./writing').ParagraphRole): Promise<WritingParagraph>
     updateParagraph(id: string, title: string, draftText: string): Promise<WritingParagraph>
     generateParagraph(id: string,request?:import('./writing').ParagraphRequest): Promise<WritingParagraphVersion>
     acceptParagraphVersion(id: string): Promise<WritingParagraph>

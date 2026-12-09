@@ -126,14 +126,14 @@ export class HarnessApi {
   }
 
   /** Create the harness session backing one research project conversation and queue its opening prompt. */
-  async createProjectConversation(options: ProjectBrief & { cwd: string; papers: Array<{ id: string; title: string }>; field?: { title: string; summary: string } | null }): Promise<string> {
+  async createProjectConversation(options: ProjectBrief & { cwd: string; papers: Array<{ id: string; title: string }>; field?: { title: string; summary: string } | null; skill?: string }): Promise<string> {
     const created = await this.rpc<{ sessionId: string }>('session/create', { request: { cwd: options.cwd } })
     await this.rpc('session/rename', { request: { sessionId: created.sessionId, title: `研究项目 · ${options.title}` } })
     await this.prompt({
       sessionId: created.sessionId,
       mode: 'queue',
       clientTimeZone: 'Asia/Shanghai',
-      content: [{ type: 'text', text: projectGreetingPrompt(options, options.papers, options.field) }],
+      content: [{ type: 'text', text: projectGreetingPrompt(options, options.papers, options.field, options.skill) }],
     })
     return created.sessionId
   }

@@ -30,6 +30,14 @@ export interface LatexApi {
   selectCompiler(engine: LatexEngine): Promise<LatexCompiler[]>
   installCompiler(): Promise<LatexCompiler[]>
   sync(id: string, buildId: string): Promise<LatexSyncPoint[]>
+  assistHistory(id: string): Promise<import('./latex-assist').LatexAssistTranscript>
+  assist(input: import('./latex-assist').LatexAssistRequest): Promise<import('./latex-assist').LatexAssistTranscript>
+  assistDecide(id: string, messageId: string, proposalId: string, action: 'keep' | 'revert' | 'dismiss'): Promise<import('./latex-assist').LatexAssistTranscript>
+  assistClear(id: string): Promise<import('./latex-assist').LatexAssistTranscript>
 }
 export const latexTextExtensions = /\.(tex|bib|sty|cls|bst|bbx|cbx|cfg|def|clo|tikz|pgf|txt|md|csv|tsv|json|xml|yaml|yml|toml|bbl|ltx|dtx|ins)$/i
 export const latexEngines: LatexEngine[] = ['tectonic', 'pdflatex', 'xelatex', 'lualatex']
+export function latexRelativePath(value: unknown): string {
+  if (typeof value !== 'string' || !value || value.length > 220 || value.includes('\\') || /[\x00-\x1f<>:"|?*]/.test(value) || value.startsWith('/') || value.split('/').some(part => !part || part === '.' || part === '..' || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part))) throw Error('文件名无效，请使用项目内的相对路径。')
+  return value
+}

@@ -12,7 +12,7 @@ import { StartupSplash } from './StartupSplash'
 import { WelcomeGuide } from './WelcomeGuide'
 import { useStartupSequence } from './startup-sequence'
 import { isChatTheme, type ChatTheme } from '../shared/chat-theme'
-import { HARNESS_VERSION } from '../shared/harness-version'
+import { APP_VERSION, HARNESS_VERSION } from '../shared/harness-version'
 import type {
   DiagnosticInfo,
   ProviderConfig, ProviderConfigInput, RuntimeStatus,
@@ -216,7 +216,7 @@ function StatusPage({ runtime }: { runtime: RuntimeStatus }): ReactNode {
   useEffect(() => { refresh(); const timer = setInterval(refresh, 3_000); return () => clearInterval(timer) }, [refresh])
   return <section className="page"><PageHeader eyebrow="LOCAL RUNTIME" title={t('status')} actions={<button onClick={() => void window.singularity.runtime.restart()}><RefreshCw size={15} />{t('restartHarness')}</button>} />
     <div className="metric-grid"><Metric label={t('runtime')} value={runtime.phase === 'ready' ? t('ready') : runtime.phase} tone={runtime.phase === 'ready' ? 'good' : 'neutral'} /><Metric label={t('modelConnection')} value={providerCount ? t('configured') : t('unconfigured')} /><Metric label={t('runningTasks')} value={String(runtime.runningTasks)} /><Metric label={t('port')} value={runtime.port ? `127.0.0.1:${runtime.port}` : '—'} /></div>
-    <div className="diagnostic-grid"><section className="settings-card"><div className="section-label">{t('versions')}</div><dl><dt>Singularity</dt><dd>0.1.0</dd><dt>Electron</dt><dd>{runtime.electronVersion || '44.2.0'}</dd><dt>Agent Runtime</dt><dd>{runtime.harnessVersion}</dd></dl></section><section className="settings-card"><div className="section-label">{t('dataLocation')}</div><dl><dt>{t('dataRoot')}</dt><dd>{diagnostics?.dataRoot}</dd><dt>{t('database')}</dt><dd>{diagnostics?.databasePath}</dd></dl></section></div>
+    <div className="diagnostic-grid"><section className="settings-card"><div className="section-label">{t('versions')}</div><dl><dt>Singularity</dt><dd>{APP_VERSION}</dd><dt>Electron</dt><dd>{runtime.electronVersion || '44.2.0'}</dd><dt>Agent Runtime</dt><dd>{runtime.harnessVersion}</dd></dl></section><section className="settings-card"><div className="section-label">{t('dataLocation')}</div><dl><dt>{t('dataRoot')}</dt><dd>{diagnostics?.dataRoot}</dd><dt>{t('database')}</dt><dd>{diagnostics?.databasePath}</dd></dl></section></div>
     <section className="log-panel"><div className="section-label">{t('logs')}</div><pre>{diagnostics?.logs.slice(-80).join('\n') || t('noLogs')}</pre></section>
   </section>
 }

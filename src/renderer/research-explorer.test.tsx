@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResearchExplorer } from './ResearchExplorer'
 import type { ResearchRun, ResearchRequest } from '../shared/research-explorer'
 let root: Root, host: HTMLDivElement
-const run: ResearchRun = { id: 'test-run', createdAt: '2026-10-09T07:00:00Z', request: { mode: 'survey', topics: ['异常检测'], inspirations: ['多模态医疗推理'], publicationYears: 1, preprintMonths: 4, count: 5 }, status: 'complete', progress: '已完成', sources: [{ id: 'paper', title: 'Grounded anomaly detection', authors: 'A Researcher', date: '2026-08-01', venue: 'arXiv 预印本', group: 'preprint', roles: ['inspiration'], topics: ['多模态医疗推理'], url: 'https://arxiv.org/abs/2608.12345', abstract: 'Abstract', evidenceKind: 'abstract' }], items: [{ sourceId: 'paper', summary: '模型验证图像与报告的一致性。', method: '推理模型与验证器。', datasets: '独立数据划分。', evaluation: '基线比较。', contribution: 'uncertain', contributionReason: '只有摘要。', risks: '需排查训练测试重叠。', transfer: '可测试跨领域迁移。', evidence: [] }], overview: '领域方法谱系。', insights: ['推演：独立测试。', '推演：迁移验证。'], warnings: [] }
+const run: ResearchRun = { id: 'test-run', createdAt: '2026-10-09T07:00:00Z', request: { mode: 'survey', topics: ['异常检测'], inspirations: ['多模态医疗推理'], publicationYears: 1, preprintMonths: 4, count: 5 }, status: 'complete', progress: '已完成', sources: [{ id: 'paper', title: 'Grounded anomaly detection', authors: 'A Researcher', date: '2026-08-01', venue: 'arXiv 预印本', group: 'preprint', roles: ['inspiration'], topics: ['多模态医疗推理'], url: 'https://arxiv.org/abs/2608.12345', abstract: 'Abstract', evidenceKind: 'abstract' }], items: [{ sourceId: 'paper', summary: '模型验证图像与报告的一致性。', method: '推理模型与验证器。', datasets: '独立数据划分。', evaluation: '基线比较。', contribution: 'uncertain', contributionReason: '只有摘要。', risks: '需排查训练测试重叠。', transfer: '可测试跨领域迁移。', evidence: [] }], overview: '领域方法谱系。', insights: ['推演：独立测试。', '推演：迁移验证。'], warnings: [], survey: { trends: ['预印本开始要求解释异常位置。', '正式发表仍以独立划分为前提。'], tree: [{ name: '重建', note: '用重建失败标出异常。' }, { name: '评估', note: '比较的是划分，不是新机制。' }], frontier: ['解释性输出还没有统一协议。', '跨数据集阈值还没被证实。'], openProblems: ['划分泄漏被反复写到，但很少独立核验。', '不同数据集的分数不能直接比较，这仍是推演。'] } }
 beforeEach(async () => {
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true })
   Object.defineProperty(window, 'singularity', { configurable: true, value: { research: { fields: vi.fn().mockResolvedValue([]), explorations: vi.fn().mockResolvedValue([]), deleteExploration: vi.fn().mockResolvedValue(undefined), updateExploration: vi.fn().mockResolvedValue({ ...run, status: 'collecting', progress: '正在检索' }), explore: vi.fn(async (request: ResearchRequest) => ({ ...run, request, status: 'collecting' })), cancelExploration: vi.fn().mockResolvedValue(undefined), importExploration: vi.fn().mockResolvedValue({ id: 'library-paper' }), openSource: vi.fn().mockResolvedValue(undefined) } } })
@@ -69,6 +69,10 @@ describe('research discovery interaction', () => {
     await act(async () => { root.unmount(); root = createRoot(host); root.render(<ResearchExplorer/>) });         expect(host.textContent).toContain('顶会顶刊'); expect(host.textContent).toContain('arXiv 最新研究')
     expect(host.textContent).not.toContain('Older language model result')
     expect(host.textContent).toContain('仅摘要 · 待核验'); expect(host.textContent).toContain('局限')
+    expect(host.textContent).toContain('需排查训练测试重叠')
+    expect(host.textContent).toContain('整个领域还没解决的问题')
+    expect(host.textContent).toContain('arXiv 上还开着的问题')
+    expect(host.querySelector('.research-survey-tree')?.textContent).toContain('重建')
     await click('.research-paper-card footer .research-action-wrap:last-child button')
     expect(window.singularity.research.importExploration).toHaveBeenCalledWith('test-run', 'paper')
     expect(host.querySelector('.research-paper-card footer .research-action-wrap:last-child button')?.getAttribute('aria-label')).toContain('已在论文库')

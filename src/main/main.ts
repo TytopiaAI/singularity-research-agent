@@ -23,6 +23,8 @@ import { PlanningStore } from './planning-store'
 import { LatexStore } from './latex-store'
 import { LatexCompilerService } from './latex-compiler'
 import { registerLatexIpc } from './latex-ipc'
+import { LatexAssist } from './latex-assist'
+import { searchArxiv } from './research-candidates'
 import { WritingLatexService } from './writing-latex'
 import { registerKnowledgeIpc } from './knowledge-ipc'
 import { DocumentTranslationService } from './document-translation'
@@ -138,7 +140,7 @@ function registerIpc(): void {
   })
   // Only the trusted shell may invoke desktop APIs, never the agent web view.
   const secureHandle = (name: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown): void => { ipcMain.handle(name, (event,...args) => { senderWindow(event); return listener(event,...args) }) }
-  registerLatexIpc(secureHandle,latex,latexCompiler,()=>mainWindow)
+  registerLatexIpc(secureHandle,latex,latexCompiler,()=>mainWindow,new LatexAssist(latex,latexCompiler,{confirm:()=>confirmAiUse(),reply:(system,prompt,image,signal)=>providers.researchReply(system,prompt,image,signal),search:(query,signal)=>searchArxiv(query,signal)}))
   secureHandle('planning:get', () => planning.get())
   secureHandle('planning:save-plan', (_event, input) => planning.savePlan(input))
   secureHandle('planning:remove-plan', (_event, id, date) => planning.removePlan(id, date))
@@ -164,6 +166,7 @@ function registerIpc(): void {
     fieldBrief: (id, excludeTitles) => {
       try { return fieldBriefText(researchExplorer.fields.get(id), { excludeTitles }) } catch { return null }
     },
+    ideaSkill: (() => { try { return fs.readFileSync(path.join(paths.resources, 'skills', 'research-idea', 'SKILL.md'), 'utf8') } catch { return '' } })(),
   })
   secureHandle('research:explorations', () => researchExplorer.list())
   secureHandle('research:delete-exploration', (_event, id) => researchExplorer.remove(id))
@@ -381,7 +384,8 @@ function registerIpc(): void {
   })
   secureHandle('writing:projects', () => repository.writingProjects())
   secureHandle('writing:paragraphs', (_event,projectId,section) => repository.writingParagraphs(projectId,section))
-  secureHandle('writing:add-paragraph', (_event,projectId,section,groupId) => repository.createWritingParagraph(projectId,section,groupId??null))
+  secureHandle('writing:add-paragraph', (_event,projectId,section,groupId,role) => repository.createWritingParagraph(projectId,section,groupId??null,role==='abstract'||role==='caption'?role:'body'))
+  secureHandle('writing:set-paragraph-role', (_event,id,role) => repository.setWritingParagraphRole(id,role))
   secureHandle('writing:groups',(_e,projectId,section)=>repository.writingGroups(projectId,section))
   secureHandle('writing:create-group',(_e,projectId,section,title,parentId)=>repository.createWritingGroup(projectId,section,title,parentId??null))
   secureHandle('writing:update-group',(_e,id,title)=>repository.updateWritingGroup(id,title))
@@ -889,11 +893,20 @@ const singularityHarnessCss = String.raw`
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .hHd-Xa_newSession, .uV2eYG_card {
+  .uV2eYG_card {
     background: rgba(255, 255, 255, .86) !important;
     border-color: rgba(72, 77, 85, .09) !important;
     box-shadow: 0 8px 26px rgba(35, 39, 46, .06) !important;
     backdrop-filter: blur(18px) saturate(115%) !important;
+  }
+  /* The new-session control sits on the translucent rail. An opaque white plate
+     reads as a stray block; keep only a light glass edge. */
+  .hHd-Xa_newSession {
+    background: rgba(255, 255, 255, .22) !important;
+    border-color: rgba(72, 77, 85, .12) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .uV2eYG_card { border-radius: 18px !important; }
   body[data-ds-dark-theme],
@@ -903,10 +916,13 @@ const singularityHarnessCss = String.raw`
   body[data-ds-dark-theme] .wSkVaW_root,
   body[data-ds-dark-theme] .pI_x6G_sidebarCol,
   body[data-ds-dark-theme] .hHd-Xa_root { background: transparent !important; }
-  body[data-ds-dark-theme] .hHd-Xa_newSession,
   body[data-ds-dark-theme] .uV2eYG_card {
     background: rgba(39, 40, 43, .86) !important;
     border-color: rgba(230, 233, 240, .12) !important;
+  }
+  body[data-ds-dark-theme] .hHd-Xa_newSession {
+    background: rgba(255, 255, 255, .08) !important;
+    border-color: rgba(230, 233, 240, .14) !important;
   }
 
   /* Inner Harness history sidebar. Keep its geometry independent of upstream's
@@ -968,10 +984,11 @@ const singularityHarnessCss = String.raw`
      pane. Retain the actual workspace/history region and new-session action. */
   .hHd-Xa_logoRow, .hHd-Xa_topStrip, .hHd-Xa_panelList,
   .hHd-Xa_moreAnchor, .hHd-Xa_footArea, .hHd-Xa_footerActions,
-  .hHd-Xa_settingsArea, .bhn1Oq_fade { display: none !important; }
-  .hHd-Xa_newSession,
-  .hHd-Xa_collapsed .hHd-Xa_newSession {
-    flex: 0 0 44px !important;
+  .hHd-Xa_settingsArea, .bhn1Oq_fade, .hHd-Xa_scrollFade { display: none !important; }
+  /* flex-basis must stay auto: a fixed 44px basis ignores width:100% and
+     collapses this control into a white square on the rail. */
+  .hHd-Xa_newSession {
+    flex: 1 1 auto !important;
     width: 100% !important;
     height: 44px !important;
     min-height: 44px !important;
@@ -981,6 +998,14 @@ const singularityHarnessCss = String.raw`
     justify-content: flex-start !important;
     gap: 8px !important;
     padding: 0 12px !important;
+  }
+  .hHd-Xa_collapsed .hHd-Xa_newSession {
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    justify-content: center !important;
   }
   /* Upstream shows the keyboard hint beside the label and only fades the label
      on hover; inside this narrower rail the two collide. Drop the hint and keep
@@ -1064,14 +1089,23 @@ const singularityHarnessCss = String.raw`
     position: fixed; left: 14px; top: 14px; z-index: 200;
     display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
     border: 1px solid var(--sg-rail-line); border-radius: 11px;
-    background: color-mix(in srgb, var(--sg-surface) 82%, white);
+    background: rgba(255, 255, 255, .22);
     color: var(--sg-ink); cursor: pointer;
-    box-shadow: 0 1px 3px rgba(20, 26, 38, .07);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     font: inherit;
   }
-  #singularity-rail-toggle:hover { background: color-mix(in srgb, var(--sg-surface) 62%, white); }
+  #singularity-rail-toggle:hover { background: rgba(255, 255, 255, .38); }
+  /* The plugin page has no surface of its own. On a transparent pane that lets
+     the desktop acrylic through, so the list reads as a blur. Paint the same
+     sheet as the header, and only while this page is showing. */
+  .pI_x6G_centerCol:has([data-plugin-panel]) { background: var(--sg-surface) !important; }
+  [data-plugin-panel] {
+    background: var(--sg-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
   #singularity-rail-toggle:focus-visible { outline: 2px solid rgba(255,126,95,.55) !important; outline-offset: 2px; }
   #singularity-rail-toggle svg { width: 18px; height: 18px; display: block; }
   #singularity-rail-toggle .sg-rail-close, #singularity-rail-toggle .sg-tip-close { display: none; }

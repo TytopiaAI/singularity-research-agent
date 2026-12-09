@@ -3,6 +3,7 @@ import { CircleStop, LoaderCircle, Send } from 'lucide-react'
 import type { ResearchProject } from '../shared/knowledge'
 import type { FieldSummary } from '../shared/field-knowledge'
 import { projectPapersMessage, type ProjectChatState } from '../shared/project-chat'
+import { ideaPerspectiveLabels, ideasFromText, projectIdeaSelectionMessage, type ResearchIdea } from '../shared/research-ideas'
 
 /** Conversation surface for one research project, backed by a harness agent session. */
 export function ProjectChat({ project, linkedPapers, library = linkedPapers, onTogglePaper }: { project: ResearchProject; linkedPapers: Array<{ id: string; title: string }>; library?: Array<{ id: string; title: string }>; onTogglePaper?: (paperId: string, included: boolean) => Promise<void> }) {
@@ -20,6 +21,7 @@ export function ProjectChat({ project, linkedPapers, library = linkedPapers, onT
   const [mentionQuery, setMentionQuery] = useState('')
   const mentionFromType = useRef(false)
   const [paperBusy, setPaperBusy] = useState(false)
+  const [pickedId, setPickedId] = useState<string | null>(null)
   const paperTimer = useRef<number | null>(null)
   const [selectedIds, setSelectedIds] = useState(project.paperIds)
   const selectedPapers = useRef(project.paperIds)
@@ -45,6 +47,7 @@ export function ProjectChat({ project, linkedPapers, library = linkedPapers, onT
   }, [project.id, apply])
 
   useEffect(() => { setFieldId(project.fieldId ?? ''); setPapersOpen(false); setMentionOpen(false); setMentionQuery('') }, [project.id, project.fieldId])
+  useEffect(() => { setPickedId(null) }, [project.id, state?.ideas?.id])
   useEffect(() => { selectedPapers.current = project.paperIds; setSelectedIds(project.paperIds) }, [project.id, project.paperIds])
   useEffect(() => () => { if (paperTimer.current) window.clearTimeout(paperTimer.current) }, [])
   useEffect(() => {
@@ -143,26 +146,66 @@ export function ProjectChat({ project, linkedPapers, library = linkedPapers, onT
 
   const messages = state?.messages ?? []
   const running = Boolean(state?.running)
+  const storedRound = state?.ideas ?? null
+  const cards = storedRound?.ideas ?? ideasFromText([...messages].reverse().find((message) => message.role === 'assistant')?.text ?? '')
+  const selectedId = storedRound?.selectedId ?? pickedId
+
+  const chooseIdea = async (idea: ResearchIdea) => {
+    if (sending || starting) return
+    setSending(true); setError('')
+    try {
+      if (storedRound && window.singularity.knowledge.selectIdea) apply(await window.singularity.knowledge.selectIdea(project.id, idea.id))
+      else { setPickedId(idea.id); apply(await window.singularity.knowledge.projectChatSend(project.id, projectIdeaSelectionMessage(idea))) }
+      pinnedToBottom.current = true
+    } catch (cause) { setError(String(cause)) }
+    finally { setSending(false) }
+  }
+
+  const askAgain = async () => {
+    if (sending || starting || running) return
+    setSending(true); setError('')
+    try {
+      apply(window.singularity.knowledge.requestIdeas
+        ? await window.singularity.knowledge.requestIdeas(project.id)
+        : await window.singularity.knowledge.projectChatSend(project.id, '【再想三个】请再给大约 3 个方向不同的创新点，并调用 research_save_ideas。'))
+      pinnedToBottom.current = true
+    }
+    catch (cause) { setError(String(cause)) }
+    finally { setSending(false) }
+  }
   return <section className="project-chat" aria-label="项目对话">
     <div className="project-chat-log" ref={logRef} onScroll={(event) => {
       const log = event.currentTarget
       pinnedToBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 60
     }}>
       {starting && !state && <p className="project-chat-empty">正在打开这段对话…</p>}
-      {state && !messages.length && !running && <p className="project-chat-empty">先找一个还没被做完的点。</p>}
       {messages.map((message) => {
         if (message.role === 'tool') {
+          const saved = message.toolName === 'research_save_ideas' && !message.toolError
           return <div className={`project-chat-tool ${message.toolError ? 'error' : ''}`} key={message.id}>
-            <span>{message.toolName ?? '工具调用'}</span>
-            {message.text ? <small>{message.toolError ? '失败：' : ''}{message.text.slice(0, 180)}{message.text.length > 180 ? '…' : ''}</small> : <small>正在调用…</small>}
+            <span>{saved ? '已记下这 3 个创新点' : message.toolName ?? '工具调用'}</span>
+            {!saved && (message.text ? <small>{message.toolError ? '失败：' : ''}{message.text.slice(0, 180)}{message.text.length > 180 ? '…' : ''}</small> : <small>正在调用…</small>)}
           </div>
         }
+        const text = message.role === 'assistant' ? message.text.replace(/```singularity-ideas[\s\S]*?```/g, '').trim() : message.text
+        if (!text) return null
         return message.role === 'user'
-          ? <div className="project-chat-row user" key={message.id}><p>{message.text}</p></div>
-          : <div className="project-chat-row assistant" key={message.id}><p>{message.text}</p></div>
+          ? <div className="project-chat-row user" key={message.id}><p>{text}</p></div>
+          : <div className="project-chat-row assistant" key={message.id}><p>{text}</p></div>
       })}
       {running && !messages.some((message) => message.role === 'assistant') && <div className="project-chat-row assistant pending" aria-live="polite"><p>正在思考…</p></div>}
     </div>
+    {!(cards && cards.length === 3) && state && !running && <div className="project-idea-head project-idea-empty"><p>{messages.length ? '还没有可选择的创新点。' : '先找一个还没被做完的点。'}</p><button type="button" className="project-idea-again" disabled={sending || starting} onClick={() => void askAgain()}>想三个创新点</button></div>}
+    {cards && cards.length === 3 && <div className="project-idea-board">
+      <div className="project-idea-head"><p>三个可选择的创新点</p><button type="button" className="project-idea-again" disabled={sending || starting || running} onClick={() => void askAgain()}>再想三个</button></div>
+      <div className="project-idea-grid">{cards.map((idea) => <button type="button" className={`project-idea-card${selectedId === idea.id ? ' is-selected' : ''}`} key={idea.id} disabled={sending || starting} aria-pressed={selectedId === idea.id} onClick={() => void chooseIdea(idea)}>
+        <small>{selectedId === idea.id ? '已选定' : ideaPerspectiveLabels[idea.perspective]}</small>
+        <strong>{idea.title}</strong>
+        <span>{idea.problem}</span>
+        <em>证伪：{idea.falsifier}</em>
+        <span className="project-idea-near">{idea.nearestWork}</span>
+      </button>)}</div>
+    </div>}
     {error && <p role="alert" className="project-chat-error">{error}</p>}
     <form className="project-chat-input" onSubmit={(event) => { event.preventDefault(); void send() }}>
       <div className="project-chat-composer">

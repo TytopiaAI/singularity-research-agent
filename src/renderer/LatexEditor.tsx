@@ -11,7 +11,7 @@ import { setDiagnostics } from '@codemirror/lint'
 import { openSearchPanel } from '@codemirror/search'
 import type { LatexDiagnostic } from '../shared/latex'
 
-export interface LatexEditorHandle { line():number; go(line:number):void; insert(text:string):void; command(command:'undo'|'redo'|'search'|'comment'):void }
+export interface LatexEditorHandle { line():number; selection():string; go(line:number):void; insert(text:string):void; command(command:'undo'|'redo'|'search'|'comment'):void }
 const snippets=[
   ['section','\\section{${Title}}'],['subsection','\\subsection{${Title}}'],['textbf','\\textbf{${text}}'],['textit','\\textit{${text}}'],
   ['equation','\\begin{equation}\n  ${formula}\n  \\label{eq:${name}}\n\\end{equation}'],
@@ -43,6 +43,6 @@ export const LatexEditor=forwardRef<LatexEditorHandle,{value:string;onChange:(va
   },[])
   useEffect(()=>{const view=editor.current;if(view&&value!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value}})},[value])
   useEffect(()=>{const view=editor.current;if(!view)return;view.dispatch(setDiagnostics(view.state,diagnostics.filter(d=>d.file===file).map(d=>{const line=view.state.doc.line(Math.min(Math.max(1,d.line),view.state.doc.lines));return{from:line.from,to:line.to,severity:d.severity,message:d.message}})))},[diagnostics,file])
-  useImperativeHandle(ref,()=>({line:()=>{const view=editor.current;return view?view.state.doc.lineAt(view.state.selection.main.head).number:1},go:number=>{const view=editor.current;if(view){const line=view.state.doc.line(Math.min(Math.max(1,number),view.state.doc.lines));view.dispatch({selection:{anchor:line.from},effects:EditorView.scrollIntoView(line.from,{y:'center'})});view.focus()}},insert:text=>{const view=editor.current;if(view){const selection=view.state.selection.main;view.dispatch({changes:{from:selection.from,to:selection.to,insert:text},selection:{anchor:selection.from+text.length}});view.focus()}},command:command=>{const view=editor.current;if(view){({undo,redo,search:openSearchPanel,comment:toggleComment})[command](view);view.focus()}}}),[])
+  useImperativeHandle(ref,()=>({line:()=>{const view=editor.current;return view?view.state.doc.lineAt(view.state.selection.main.head).number:1},selection:()=>{const view=editor.current;if(!view)return '';const range=view.state.selection.main;return view.state.doc.sliceString(range.from,range.to)},go:number=>{const view=editor.current;if(view){const line=view.state.doc.line(Math.min(Math.max(1,number),view.state.doc.lines));view.dispatch({selection:{anchor:line.from},effects:EditorView.scrollIntoView(line.from,{y:'center'})});view.focus()}},insert:text=>{const view=editor.current;if(view){const selection=view.state.selection.main;view.dispatch({changes:{from:selection.from,to:selection.to,insert:text},selection:{anchor:selection.from+text.length}});view.focus()}},command:command=>{const view=editor.current;if(view){({undo,redo,search:openSearchPanel,comment:toggleComment})[command](view);view.focus()}}}),[])
   return <div ref={host} className="latex-code-editor"/>
 })

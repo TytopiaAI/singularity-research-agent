@@ -31,6 +31,8 @@ export interface ResearchRun {
   mentions?: ResearchMention[]
   /** Current bottlenecks and limitations, written after the summary and recommendations. */
   bottlenecks?: string
+  /** Classification, trends, preprint frontier, and field-level open problems. */
+  survey?: import('./field-survey').FieldSurveyMap
 }
 const isoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
 export function validateResearchRequest(value: unknown): ResearchRequest {

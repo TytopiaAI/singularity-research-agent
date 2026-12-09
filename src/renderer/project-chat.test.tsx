@@ -116,3 +116,31 @@ it('offers stop for a running turn and cancels the session', async () => {
     expect(projectChatCancel).toHaveBeenCalledWith('project')
   } finally { await act(async () => root.unmount()); host.remove() }
 })
+
+it('shows three selectable idea cards and hides the raw idea fence', async () => {
+  const card = (id: string, perspective: 'diagnose' | 'revisit' | 'explore', title: string) => ({
+    id, perspective, title, problem: `${title}还没有被分开验证`, hypothesis: `${title}来自一个可证伪假设`, mechanism: '只改一个机制步骤',
+    falsifier: '对照没有拉开差距', minimalExperiment: '一组打乱图像的对照', nearestWork: '尚未对照文献', unknown: '样本量还没核实',
+  })
+  const ideas = [card('idea-1', 'diagnose', '对照诊断'), card('idea-2', 'revisit', '重审假设'), card('idea-3', 'explore', '从观察出发')]
+  const selectIdea = vi.fn().mockResolvedValue(state({ ideas: { id: 'round', projectId: 'project', selectedId: 'idea-1', createdAt: '', ideas } }))
+  const requestIdeas = vi.fn().mockResolvedValue(state({ running: true, ideas: { id: 'round', projectId: 'project', selectedId: null, createdAt: '', ideas } }))
+  projectChat = vi.fn().mockResolvedValue(state({
+    messages: [...state().messages, { id: 'a9', role: 'assistant', text: '三个问题分别卡在对照、假设和观察。\n```singularity-ideas\n{"secret":true}\n```', time: 9 }],
+    ideas: { id: 'round', projectId: 'project', selectedId: null, createdAt: '', ideas },
+  }))
+  Object.defineProperty(window, 'singularity', { configurable: true, value: { knowledge: { projectChat, projectChatSend, projectChatSync, projectChatCancel, selectIdea, requestIdeas } } })
+  const { host, root } = await mount()
+  try {
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('.project-idea-card')]
+    expect(cards).toHaveLength(3)
+    expect(cards[0].textContent).toContain('对照诊断')
+    expect(cards[0].textContent).toContain('证伪：')
+    expect(host.textContent).toContain('三个问题分别卡在对照')
+    expect(host.textContent).not.toContain('secret')
+    await act(async () => { cards[0].click() })
+    expect(selectIdea).toHaveBeenCalledWith('project', 'idea-1')
+    await act(async () => { host.querySelector<HTMLButtonElement>('.project-idea-again')!.click() })
+    expect(requestIdeas).toHaveBeenCalledWith('project')
+  } finally { await act(async () => root.unmount()); host.remove() }
+})

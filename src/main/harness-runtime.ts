@@ -180,7 +180,7 @@ export class HarnessRuntime extends EventEmitter {
     fs.mkdirSync(profile, { recursive: true })
     const extensionTarget = path.join(this.paths.dshHome, 'profiles', 'node_modules', '@singularity', 'harness-extension')
     fs.mkdirSync(extensionTarget, { recursive: true })
-    for (const file of ['package.json', 'index.js', 'review.js', 'answer-colors.js', 'client.js']) {
+    for (const file of ['package.json', 'index.js', 'review.js', 'answer-colors.js', 'client.js', 'ideas.js']) {
       const source = fs.readFileSync(path.join(this.paths.resources, 'packages', 'harness-extension', file))
       const target = path.join(extensionTarget, file)
       if (!fs.existsSync(target) || !source.equals(fs.readFileSync(target))) fs.writeFileSync(target, source)

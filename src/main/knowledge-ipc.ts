@@ -7,6 +7,8 @@ import type { HarnessApi } from './harness-api'
 import type { VoiceService } from './voice-service'
 import type { FigureInsight, VoiceCitation, VoiceContext } from '../shared/knowledge'
 import { projectFieldMessage, projectFieldReuseMessage, projectSettingsMessage, type FieldBrief, type ProjectChatState } from '../shared/project-chat'
+import { projectIdeaRequest, projectIdeaSelectionMessage } from '../shared/research-ideas'
+import { latestIdeaRound, selectIdea } from './research-ideas'
 import { voiceMessages, type VoiceMessage } from '../shared/voice'
 import type { WritingSectionKey } from '../shared/types'
 
@@ -17,6 +19,8 @@ export interface ProjectChatDeps {
   confirmAiUse: () => Promise<void>
   ensureRuntime: () => Promise<void>
   fieldBrief?: (id: string, excludeTitles?: string[]) => FieldBrief | null
+  /** Ideation method loaded from skills/research-idea/SKILL.md. */
+  ideaSkill?: string
 }
 
 export function registerKnowledgeIpc(handle: (name: string, fn: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => void, store: KnowledgeStore, providers: ProviderStore, papers: PaperRepository, voice: VoiceService, chat?: ProjectChatDeps): void {
@@ -86,11 +90,15 @@ export function registerKnowledgeIpc(handle: (name: string, fn: (event: IpcMainI
   })
 
   if (!chat) return
+  const withIdeas = (projectId: string, state: ProjectChatState): ProjectChatState => {
+    try { return { ...state, ideas: latestIdeaRound(papers.databasePath, projectId) } }
+    catch { return { ...state, ideas: null } }
+  }
   const openProjectChat = async (projectId: string): Promise<ProjectChatState> => {
     if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('项目标识无效。')
     const project = store.project(projectId)
     if (project.sessionId) {
-      try { return await chat.harness.projectConversation(project.sessionId) }
+      try { return withIdeas(projectId, await chat.harness.projectConversation(project.sessionId)) }
       catch (error) {
         // A runtime reset can lose the old session; fall through and start a new conversation.
         if (!/SESSION_QUERY_SESSION_NOT_FOUND|session.*(not found|不存在)/i.test(String((error as Error)?.message ?? error))) throw error
@@ -102,14 +110,14 @@ export function registerKnowledgeIpc(handle: (name: string, fn: (event: IpcMainI
     const linked = project.paperIds.map((id) => papers.get(id)).filter((paper): paper is NonNullable<typeof paper> => Boolean(paper))
     const field = project.fieldId ? chat.fieldBrief?.(project.fieldId, linked.map((paper) => paper.title)) ?? null : null
     const sessionId = await chat.harness.createProjectConversation({
-      cwd: chat.workspace, title: project.title, topic: project.topic, direction: project.direction, question: project.question,
+      cwd: chat.workspace, id: project.id, title: project.title, topic: project.topic, direction: project.direction, question: project.question,
       papers: linked.map((paper) => ({ id: paper.id, title: paper.title })),
-      field,
+      field, skill: chat.ideaSkill,
     })
     store.setProjectSession(projectId, sessionId)
     /* 开场提示里已经带上了这份领域简报，记下来，之后重复选同一个领域就不必再粘一遍。 */
     if (field && project.fieldId) store.markProjectFieldContext(projectId, project.fieldId, field.version)
-    return { sessionId, running: true, messages: [] }
+    return withIdeas(projectId, { sessionId, running: true, messages: [] })
   }
   handle('knowledge:project-chat', (_event, projectId: string) => openProjectChat(projectId))
   handle('knowledge:project-chat-send', async (_event, projectId: string, text: string) => {
@@ -122,7 +130,30 @@ export function registerKnowledgeIpc(handle: (name: string, fn: (event: IpcMainI
       await chat.confirmAiUse()
     }
     await chat.harness.sendProjectMessage(sessionId, text.trim())
-    return chat.harness.projectConversation(sessionId)
+    return withIdeas(projectId, await chat.harness.projectConversation(sessionId))
+  })
+  handle('knowledge:select-idea', async (_event, projectId: string, ideaId: string) => {
+    if (typeof projectId !== 'string' || typeof ideaId !== 'string' || !/^idea-[123]$/.test(ideaId)) throw new Error('创新点无效。')
+    const project = store.project(projectId)
+    const round = selectIdea(papers.databasePath, projectId, ideaId)
+    const idea = round.ideas.find((item) => item.id === ideaId)
+    if (!idea) throw new Error('这个创新点不在当前的三张卡片里。')
+    let sessionId = project.sessionId ?? null
+    if (!sessionId) sessionId = (await openProjectChat(projectId)).sessionId
+    else { await chat.ensureRuntime(); await chat.confirmAiUse() }
+    await chat.harness.sendProjectMessage(sessionId, projectIdeaSelectionMessage(idea))
+    return { ...withIdeas(projectId, await chat.harness.projectConversation(sessionId)), ideas: { ...round, selectedId: ideaId } }
+  })
+  handle('knowledge:request-ideas', async (_event, projectId: string) => {
+    if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('项目标识无效。')
+    const project = store.project(projectId)
+    if (!project.sessionId) return openProjectChat(projectId)
+    await chat.ensureRuntime()
+    await chat.confirmAiUse()
+    const text = projectIdeaRequest(project.id, chat.ideaSkill)
+    if (text.length > 20000) throw new Error('创新点方法过长。')
+    await chat.harness.sendProjectMessage(project.sessionId, text)
+    return withIdeas(projectId, await chat.harness.projectConversation(project.sessionId))
   })
   handle('knowledge:project-chat-sync', async (_event, projectId: string) => {
     const project = store.project(projectId)
@@ -131,7 +162,7 @@ export function registerKnowledgeIpc(handle: (name: string, fn: (event: IpcMainI
     await chat.ensureRuntime()
     await chat.confirmAiUse()
     await chat.harness.sendProjectMessage(project.sessionId, projectSettingsMessage(project))
-    return chat.harness.projectConversation(project.sessionId)
+    return withIdeas(projectId, await chat.harness.projectConversation(project.sessionId))
   })
   handle('knowledge:set-project-field', async (_event, projectId: string, fieldId: string) => {
     if (typeof projectId !== 'string' || typeof fieldId !== 'string' || fieldId.length > 80) throw new Error('领域无效。')

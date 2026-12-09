@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { validateReview, validateAnswer, reviewToMarkdown } from './review.js'
+import { validateIdeas } from './ideas.js'
 import { pickAnswerColor } from './answer-colors.js'
 
 export const name = 'singularity-research-tools'
@@ -261,6 +262,30 @@ export function apply(ctx, config) {
         const sessionId = exec.agent?.session?.header?.id ? String(exec.agent.session.header.id) : null
         db.prepare(`INSERT INTO paper_artifacts (id,paper_id,session_id,kind,status,progress,markdown_path,error,created_at,updated_at) VALUES (?,?,?,?,'complete',100,?,NULL,?,?) ON CONFLICT(id) DO UPDATE SET status='complete', progress=100, markdown_path=excluded.markdown_path, error=NULL, updated_at=excluded.updated_at`).run(id, args.paperId, sessionId, args.kind, artifactPath, now, now)
         return { id, paperId: args.paperId, kind: args.kind, status: 'complete', markdownPath: artifactPath }
+      } finally { db.close() }
+    },
+  }))
+  ctx.tools.register(defineTool({
+    name: 'research_save_ideas', description: 'Save exactly three selectable research ideas for one project. Call once on an ideation turn, after checking the nearest work you can actually read.',
+    parameters: {
+      projectId: { type: 'string', required: true },
+      resultJson: { type: 'string', required: true, description: 'JSON {"ideas":[exactly 3]} . Each idea has a distinct perspective and non-empty title, problem, hypothesis, mechanism, falsifier, minimalExperiment, nearestWork, unknown.' },
+    }, output,
+    async execute(args) {
+      if (!/^[\da-f-]{36}$/i.test(args.projectId) || typeof args.resultJson !== 'string' || args.resultJson.length > 20_000) throw new Error('Invalid idea request')
+      const ideas = validateIdeas(JSON.parse(args.resultJson))
+      const db = open()
+      try {
+        db.exec(`CREATE TABLE IF NOT EXISTS research_idea_rounds (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL,
+          ideas_json TEXT NOT NULL,
+          selected_id TEXT,
+          created_at TEXT NOT NULL
+        )`)
+        const id = crypto.randomUUID()
+        db.prepare('INSERT INTO research_idea_rounds (id, project_id, ideas_json, selected_id, created_at) VALUES (?, ?, ?, NULL, ?)').run(id, args.projectId, JSON.stringify(ideas), new Date().toISOString())
+        return { accepted: true, roundId: id, count: ideas.length }
       } finally { db.close() }
     },
   }))

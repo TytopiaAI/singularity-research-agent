@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { validateFieldSurvey } from '../shared/field-survey'
+import { loadFieldSurveySkill } from './survey-skill'
 import { DOMParser } from '@xmldom/xmldom'
 import { boundedFetch, sourceKey } from './digest-sources'
 import { extractPdf } from './pdf-extractor'
@@ -87,6 +89,7 @@ type Collector = typeof collectResearchCandidates
 type Reader = (source: ResearchCandidate, signal: AbortSignal) => Promise<void>
 export class ResearchExplorer {
   readonly fields: FieldKnowledgeStore
+  private readonly skill: string
   private db: DatabaseSync
   private tasks = new Map<string, { controller: AbortController; promise: Promise<void> }>()
   private imports = new Map<string, Promise<Awaited<ReturnType<PaperRepository['import']>>>>()
@@ -95,6 +98,7 @@ export class ResearchExplorer {
   constructor(private paths: AppPaths, private papers: PaperRepository, private reply: Reply, private collect: Collector = collectResearchCandidates, private reader?: Reader) {
     this.db = new DatabaseSync(papers.databasePath)
     this.db.exec('PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS research_explorations (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+    this.skill = loadFieldSurveySkill(paths.resources)
     this.fields = new FieldKnowledgeStore(paths, papers.databasePath, reply)
     for (const run of this.list()) if (activeStatuses.includes(run.status)) this.save({ ...run, status: 'failed', error: '上次任务中断，已保留阶段结果；可以重新生成。' })
     // Backfill all retained history, including runs outside the 50-row UI window.
@@ -229,10 +233,11 @@ export class ResearchExplorer {
     const publishedCount = candidates.filter(source => source.group === 'published').length
     const corpusNote = request.mode === 'survey' ? `检索规模：正式发表 ${publishedCount} 篇，arXiv 预印本 ${preprintCount} 篇。发展总结按这个时间范围内检索到的论文来写；精读只是其中深入阅读的一部分，不要写成该范围内只有精读这些篇。` : ''
     const mentionNote = request.mode === 'survey' && mentionContext.length ? `${corpusNote}发展总结按用户选择的时间范围写这个领域怎么变化，可以点名脉络论文里的多篇（只使用这些标题和摘要，不要新增论文，摘要没写的细节不要写成已证实）：${JSON.stringify(mentionContext)}。已精读并要推荐的是下面的材料，篇数按用户设定。另给 bottlenecks：先写多篇论文自己指出的问题，再写尚未被这些论文证实的缺口。${surveyMethod}` : request.mode === 'survey' ? `${corpusNote}${surveyMethod}` : ''
-    const conclusion = parseResearchJson(await this.reply(system, `基于下面已经核验的论文分析，返回 {"overview":"${request.mode === 'survey' ? '按时间写领域发展，约400–900字，可点名脉络论文。写出共同结论、做法冲突，以及还没覆盖的问题；归纳不了就说明' : '约150–300字的推荐脉络，串联论文而非孤立罗列'}"${request.mode === 'survey' ? ',"bottlenecks":"当前瓶颈与局限，约200–500字。先写论文自己指出的重复问题，再写尚未证实的缺口"' : ''},"insights":["2–3条面向当前方向的具体研究启示，每条包含假设、借鉴方法、建议对照实验或验证方式，并标明属于推演"]}。${mentionNote}不能新增未经提供的事实或声称预印本代表已证实的最先进方法。主题：${JSON.stringify(request)}；材料：${JSON.stringify(run.items.map(item => ({ ...item, title: run.sources.find(s => s.id === item.sourceId)?.title })))}`, signal)) as { overview?: unknown; insights?: unknown; bottlenecks?: unknown }
+    const surveyShape = request.mode === 'survey' ? ',"trends":["2–5条发展趋势。至少两篇论文支撑才叫趋势；只有一篇就写明这只是单篇观察"],"tree":[{"name":"按问题或机制命名的分类","note":"这一支解决什么、停在哪里","children":[{"name":"下一层变体","note":"和父类的差别"}]}],"frontier":["2–4条只从预印本里看出、正式发表尚未回答的问题"],"openProblems":["2–4条整个领域的未解决问题。先写多篇论文已经写明的局限，再写尚未证实的缺口，并标明哪一种"]' : ''
+    const conclusion = parseResearchJson(await this.reply(request.mode === 'survey' && this.skill ? `${this.skill.trim()}\n\n${system}` : system, `基于下面已经核验的论文分析，返回 {"overview":"${request.mode === 'survey' ? '按时间写领域发展，700–1400字，分成3–5个短段，段间空一行。点名脉络论文。写出共同结论、做法冲突、顶会顶刊已经站住的部分，以及 arXiv 上还开着的问题；归纳不了就说明缺了什么' : '约150–300字的推荐脉络，串联论文而非孤立罗列'}"${request.mode === 'survey' ? ',"bottlenecks":"当前瓶颈与局限，约300–700字。先写论文自己指出的重复问题，再写尚未证实的缺口。不要把预印本写成顶会结论"' : ''}${surveyShape},"insights":["2–3条面向当前方向的具体研究启示，每条包含假设、借鉴方法、建议对照实验或验证方式，并标明属于推演"]}。${mentionNote}不能新增未经提供的事实或声称预印本代表已证实的最先进方法。分类按问题或机制，不按机构或年份。主题：${JSON.stringify(request)}；材料：${JSON.stringify(run.items.map(item => ({ ...item, title: run.sources.find(s => s.id === item.sourceId)?.title, group: run.sources.find(s => s.id === item.sourceId)?.group, venue: run.sources.find(s => s.id === item.sourceId)?.venue })))}`, signal)) as { overview?: unknown; insights?: unknown; bottlenecks?: unknown }
     if (typeof conclusion.overview !== 'string' || !conclusion.overview.trim() || conclusion.overview.length > 12000 || !Array.isArray(conclusion.insights) || conclusion.insights.length < 2 || conclusion.insights.length > 3 || conclusion.insights.some(i => typeof i !== 'string' || !i.trim() || i.length > 2000)) throw new Error('领域总结未返回有效脉络或 2–3 条研究启示')
     if (request.mode === 'survey' && (typeof conclusion.bottlenecks !== 'string' || conclusion.bottlenecks.trim().length < 8 || conclusion.bottlenecks.length > 6000)) throw new Error('局限提取未返回有效内容')
-    signal.throwIfAborted(); run.overview = conclusion.overview; run.insights = conclusion.insights; if (request.mode === 'survey') run.bottlenecks = (conclusion.bottlenecks as string).trim(); run.status = 'complete'; run.progress = finishedProgress(run); this.save(run)
+    signal.throwIfAborted(); run.overview = conclusion.overview; run.insights = conclusion.insights; if (request.mode === 'survey') { run.bottlenecks = (conclusion.bottlenecks as string).trim(); run.survey = validateFieldSurvey(conclusion) }; run.status = 'complete'; run.progress = finishedProgress(run); this.save(run)
     if (request.delta && request.fieldId && !signal.aborted) {
       // Delta comparison is a best-effort extra step: papers are already saved, so a model
       // failure must never turn a successful follow-up into a failed run.
@@ -266,7 +271,7 @@ export class ResearchExplorer {
   private async analyse(request: ResearchRequest, source: ResearchCandidate, signal: AbortSignal, afterRead: () => void): Promise<{ item?: ResearchRecommendation; dropped: string }> {
     await (this.reader ? this.reader(source, signal) : this.readSource(source, signal))
     afterRead()
-    const ask = (reminder: string) => this.reply(system, `${request.mode === 'survey' ? surveyMethod + ' ' : ''}以简体中文分析一篇论文。另返回 directions 数组，1–3个简短机制方向标签（例如重建、知识嵌入、知识蒸馏），按论文核心方法而非仅标题归类；不确定时用待归类。返回 {"sourceId":"${source.id}","summary":"2句简要问题与方法","method":"核心机制与设计","datasets":"数据集、训练/测试划分，未报告则说明","evaluation":"基准、指标、基线、评估变化与可比性，不捏造数字","contribution":"substantive|incremental|uncertain","contributionReason":"实质性突破/增量工作的证据与边界","risks":"数据泄漏、复现性、评估缺陷：区分论文明确报告与待核查风险","transfer":"与核心主题的关联、跨领域可迁移思路及验证方法","evidence":[{"claim":"具体论断","quote":"资料里逐字一致的12–700字符原句，最多3条"}]}。仅摘要时 contribution 必须 uncertain，不宣称最先进或证明数据无泄漏；全文分析也必须有原句支持贡献判断。不得将推断写成事实。作者代码/官方基准只使用原文实际出现的链接，不能猜测。${reminder}用户方向：${JSON.stringify(request)}。采集来源资料：${JSON.stringify(source)}`, signal)
+    const ask = (reminder: string) => this.reply(request.mode === 'survey' && this.skill ? `${this.skill.trim()}\n\n${system}` : system, `${request.mode === 'survey' ? surveyMethod + ' ' : ''}以简体中文分析一篇论文。另返回 directions 数组，1–3个简短机制方向标签（例如重建、知识嵌入、知识蒸馏），按论文核心方法而非仅标题归类；不确定时用待归类。返回 {"sourceId":"${source.id}","summary":"这篇论文要解决的具体问题，2–3句，不要写成广告","method":"一个核心机制，以及它相对已有做法新在哪一步","datasets":"数据集、训练/测试划分，未报告则说明","evaluation":"基准、指标、基线、评估变化与可比性，不捏造数字","contribution":"substantive|incremental|uncertain","contributionReason":"实质性突破或增量工作的证据与边界","risks":"局限：先写论文自己承认的，再写材料里无法判断的；不要把没做的实验说成已经失败","transfer":"与核心主题的关联、可迁移的机制，以及一个能证伪这个迁移的对照","evidence":[{"claim":"具体论断","quote":"资料里逐字一致的12–700字符原句，最多3条"}]}。仅摘要时 contribution 必须 uncertain，不宣称最先进或证明数据无泄漏；全文分析也必须有原句支持贡献判断。不得将推断写成事实。作者代码/官方基准只使用原文实际出现的链接，不能猜测。${reminder}用户方向：${JSON.stringify(request)}。采集来源资料：${JSON.stringify(source)}`, signal)
     let failure = ''
     for (const reminder of ['', '上一次的回答没有通过校验。这次务必：quote 只从资料里逐字复制 12–700 字符的连续原句，不改写、不省略、不接续两段、不夹带 [p.N] 页码标记；其余字段完整填写，不要留空。']) {
       signal.throwIfAborted()

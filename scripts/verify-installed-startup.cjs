@@ -83,6 +83,18 @@ async function main() {
   assert.equal(await evaluate('Boolean(document.querySelector(".startup-splash"))'), false)
   assert.equal(await evaluate('localStorage.getItem("singularity.startup.last-variant")'), 'planets')
   assert.equal(await evaluate('Boolean(document.querySelector(".harness-host"))'), true)
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const finished = await evaluate(`(() => {
+      const guide = document.querySelector('.welcome-guide')
+      if (!guide) return localStorage.getItem('singularity-welcome-complete') === 'done'
+      const button = [...guide.querySelectorAll('button')].find(item => ['下一步', '跳过', '进入 Singularity'].includes(item.textContent.trim()))
+      button?.click()
+      return false
+    })()`)
+    if (finished) break
+    await wait(100)
+  }
+  assert.equal(await evaluate('localStorage.getItem("singularity-welcome-complete")'), 'done')
   report.checks.push('Installed renderer, preload IPC, runtime server and native assistant view start; loading artwork is removed when ready')
   assert.equal(await evaluate('typeof window.singularity.research.createField'), 'function')
   assert.equal(await evaluate('typeof window.singularity.research.star'), 'function')
@@ -159,10 +171,15 @@ async function main() {
   assert.equal(await evaluate(`document.querySelectorAll('.planning-art-card.unlocked').length`),1)
   await evaluate(`document.querySelectorAll('.planning-art-thumb img').forEach(img=>img.loading='eager')`)
   for(let i=0;i<100;i++){if(await evaluate(`[...document.querySelectorAll('.planning-art-thumb img')].every(img=>img.complete&&img.naturalWidth>0)`))break;await wait(100)}
-  assert.equal(await evaluate(`[...document.querySelectorAll('.planning-art-thumb img')].filter(img=>img.complete&&img.naturalWidth>0).length`),6)
+  const galleryImages = await evaluate(`(() => {
+    const images = [...document.querySelectorAll('.planning-art-thumb img')]
+    return { total: images.length, loaded: images.filter(img => img.complete && img.naturalWidth > 0).length }
+  })()`)
+  assert.ok(galleryImages.total > 0, 'gallery has bundled artwork')
+  assert.equal(galleryImages.loaded, galleryImages.total, 'all displayed artwork loads')
   const galleryCapture=await call('Page.captureScreenshot',{format:'png'})
   fs.writeFileSync(path.join(output,'installed-gallery.png'),Buffer.from(galleryCapture.result.data,'base64'))
-  report.checks.push('Installed Plans rail, month calendar, secure persistence, completion reward and separate gallery work; all six bundled museum paintings load locally')
+  report.checks.push(`Installed Plans rail, month calendar, secure persistence, completion reward and separate gallery work; all ${galleryImages.total} bundled museum paintings load locally`)
   report.localSpeech = await evaluate(`(async()=>{const id=await window.singularity.voice.start();try{const wave=await window.singularity.voice.speak(id,'你好，今天我们一起讨论科学研究。');const result=await window.singularity.voice.listen(id,wave.audio);return{provider:wave.provider,recognized:result.text,confidence:result.confidence}}finally{await window.singularity.voice.stop(id)}})()`)
   assert.equal(report.localSpeech.provider,'windows')
   assert.ok(report.localSpeech.recognized.includes('研究'))

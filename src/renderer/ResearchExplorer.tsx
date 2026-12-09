@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, Plus, Check, Search, LoaderCircle, ExternalLink, X, ChevronDown, Network, Download, GitCompareArrows, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { researchDirections, researchMonthOptions, researchYearOptions, describeResearchWindow, type ResearchRequest, type ResearchRun, type ResearchCandidate, type ResearchRecommendation, type ResearchMode, type ResearchUpdateOptions } from '../shared/research-explorer'
+import type { FieldSurveyNode } from '../shared/field-survey'
 import './research-explorer.css'
 import { ResearchAction } from './ResearchAction'
 import { springTo } from './spring'
@@ -121,6 +122,12 @@ export function ResearchExplorer(_props: { currentProjectId?: string | null; onP
       <div className="research-run-heading"><div><h2>{run.request.topics.join(' · ')}</h2><small>{run.request.inspirations.length ? `思路来源：${run.request.inspirations.join(' · ')} · ` : ''}{describeResearchWindow(run.request)}</small></div><span className={`research-run-status ${working(run) ? 'working' : ''}`} role="status">{working(run) && <LoaderCircle size={15}/>}{run.progress}</span>{!working(run) && run.items.some(item => !item.libraryId) && <button type="button" className="research-import-all" disabled={bulkImporting} onClick={() => void importAll()}>{bulkImporting ? <LoaderCircle size={14} className="is-spinning"/> : <Download size={14}/>}{bulkImporting ? '正在加入论文库…' : `全部加入论文库 · ${run.items.filter(item => !item.libraryId).length}`}</button>}{working(run) && <ResearchAction label="取消任务" onClick={() => void window.singularity.research.cancelExploration(run.id).catch(e => setError(String(e)))}><X/></ResearchAction>}</div>
       {run.error && <p className="inline-error" role="alert">{run.error}<button disabled={running} onClick={() => { setDraft(run.request); setConfiguring(true); requestAnimationFrame(() => configRef.current?.scrollIntoView({ block: 'start' })) }}>调整后重试</button></p>}
       {run.overview && <section className="research-overview"><h3>发展</h3><p>{run.overview}</p></section>}
+      {run.survey && <section className="research-survey" aria-label="领域梳理">
+        <div><h3>分类</h3><ul className="research-survey-tree">{run.survey.tree.map((node, index) => <SurveyNode key={`${node.name}-${index}`} node={node} />)}</ul></div>
+        <div><h3>发展趋势</h3><ol>{run.survey.trends.map((item) => <li key={item}>{item}</li>)}</ol></div>
+        <div><h3>arXiv 上还开着的问题</h3><ol>{run.survey.frontier.map((item) => <li key={item}>{item}</li>)}</ol></div>
+        <div><h3>整个领域还没解决的问题</h3><ol>{run.survey.openProblems.map((item) => <li key={item}>{item}</li>)}</ol></div>
+      </section>}
       {run.warnings.length > 0 && <details className="research-source-notes"><summary>来源与覆盖说明 · {run.warnings.length}<ChevronDown size={13}/></summary>{run.warnings.map((warning, i) => <p key={i}>{warning}</p>)}</details>}
       {run.request.inspirations.length > 0 && <div className="research-filter" aria-label="筛选研究关联">{[['all', '全部'], ['core', '核心领域'], ['inspiration', '思路来源']].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>}
       {(run.request.mode === 'survey' ? ['published', 'preprint'] : ['all']).map(group => {
@@ -136,6 +143,9 @@ export function ResearchExplorer(_props: { currentProjectId?: string | null; onP
    同组的其它卡片顺次排到底下去。动效走 FLIP：展开前量一遍矩形，状态换完再量一遍，
    把自己反向摆回旧矩形，再交给刚度 200 / 阻尼 14 的弹簧弹回 1:1（会冲过一点再回来）；
    其它卡片按各自的位移差跟着弹，整组一起落定。 */
+function SurveyNode({ node }: { node: FieldSurveyNode }) {
+  return <li><strong>{node.name}</strong><span>{node.note}</span>{node.children && node.children.length > 0 && <ul>{node.children.map((child, index) => <SurveyNode key={`${child.name}-${index}`} node={child} />)}</ul>}</li>
+}
 function ResearchPaper({ source, item, busy, error, projectLinked, onImport, onOpen }: { source: ResearchCandidate; item: ResearchRecommendation; busy: boolean; error?: string; projectLinked?: boolean; onImport: () => void; onOpen: (url: string) => void }) {
   const label = { substantive: '实质性贡献', incremental: '增量工作', uncertain: '贡献待核验' }[item.contribution]
   const card = useRef<HTMLElement>(null)
@@ -305,7 +315,7 @@ function ResearchPaper({ source, item, busy, error, projectLinked, onImport, onO
   }, [])
   const meta = <div className="research-paper-meta"><BookOpen size={16}/><span>{source.venue}</span><time>{source.date.slice(0, 10)}</time></div>
   const tags = <div className="research-paper-tags"><span className={item.contribution}>{label}</span>{source.roles.includes('inspiration') && <span>思路来源</span>}<span>{source.evidenceKind === 'full-text' ? '已采集原文' : '仅摘要 · 待核验'}</span></div>
-  const intro = <><h3>{source.title}</h3><p className="research-paper-summary">{item.summary}</p></>
+  const intro = <><h3>{source.title}</h3><p className="research-paper-summary">{item.summary}</p><p className="research-paper-limit"><span>局限</span>{item.risks}</p></>
   const detail = <><dl><dt>核心方法</dt><dd>{item.method}</dd><dt>数据集</dt><dd>{item.datasets}</dd><dt>基准与评估变化</dt><dd>{item.evaluation}</dd><dt>贡献判断</dt><dd>{item.contributionReason}</dd><dt>泄漏、复现与评估风险</dt><dd>{item.risks}</dd><dt>可借鉴思路</dt><dd>{item.transfer}</dd></dl>{item.evidence.length > 0 && <div className="research-paper-evidence"><strong>原文依据</strong>{item.evidence.map((e, i) => <blockquote key={i}><q>{e.quote}</q><p>{e.claim}</p></blockquote>)}</div>}{source.links?.map(url => <button className="text-action" key={url} onClick={() => onOpen(url)}><ExternalLink size={13}/>{url}</button>)}</>
   const actions = <footer><small title={source.authors}>{source.authors || '作者详见原文'}</small><ResearchAction label={`打开 ${source.title}`} onClick={() => onOpen(source.url)}><ExternalLink/></ResearchAction><ResearchAction disabled={busy || !!item.libraryId && projectLinked !== false} onClick={onImport} label={busy ? '下载中…' : item.libraryId ? projectLinked === false ? '加入此项目' : projectLinked ? '已在项目' : '已在论文库' : '下载并加入论文库'}>{busy ? <LoaderCircle className="is-spinning"/> : item.libraryId ? <Check/> : <Download/>}</ResearchAction></footer>
   return <article className={`research-paper-card${open ? ' expanded' : ''}`} ref={card}>

@@ -2,14 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { unzipSync, zipSync } from 'fflate'
-import { latexEngines, latexTextExtensions, type LatexDocument, type LatexEngine, type LatexFile, type LatexProject, type LatexVersion } from '../shared/latex'
+import { latexEngines, latexRelativePath, latexTextExtensions, type LatexDocument, type LatexEngine, type LatexFile, type LatexProject, type LatexVersion } from '../shared/latex'
 
 const MAX_FILE=20*1024*1024,MAX_PROJECT=200*1024*1024,MAX_FILES=4000
 const hash=(data:string|Buffer)=>createHash('sha256').update(data).digest('hex')
-export function latexPath(value:unknown):string {
-  if(typeof value!=='string'||!value||value.length>220||value.includes('\\')||/[\x00-\x1f<>:"|?*]/.test(value)||value.startsWith('/')||value.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(p)))throw Error('文件名无效，请使用项目内的相对路径。')
-  return value
-}
+export function latexPath(value:unknown):string { return latexRelativePath(value) }
 function atomic(file:string,data:string|Uint8Array){fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(temp,data);fs.renameSync(temp,file)}finally{if(fs.existsSync(temp))fs.unlinkSync(temp)}}
 type Meta=Omit<LatexProject,'files'>
 export class LatexStore {

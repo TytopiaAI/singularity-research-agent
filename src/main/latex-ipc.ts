@@ -2,10 +2,12 @@ import fs from 'node:fs'
 import { dialog, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { LatexStore } from './latex-store'
 import { LatexCompilerService } from './latex-compiler'
+import { LatexAssist } from './latex-assist'
 import type { LatexEngine } from '../shared/latex'
+import type { LatexAssistRequest } from '../shared/latex-assist'
 
 type Handle=(name:string,listener:(event:IpcMainInvokeEvent,...args:any[])=>unknown)=>void
-export function registerLatexIpc(handle:Handle,store:LatexStore,compiler:LatexCompilerService,window:()=>BrowserWindow|null){
+export function registerLatexIpc(handle:Handle,store:LatexStore,compiler:LatexCompilerService,window:()=>BrowserWindow|null,assist:LatexAssist){
   const owner=()=>{const value=window();if(!value)throw Error('窗口尚未就绪。');return value}
   handle('latex:list',()=>store.list())
   handle('latex:project',(_e,id)=>store.project(id))
@@ -29,4 +31,8 @@ export function registerLatexIpc(handle:Handle,store:LatexStore,compiler:LatexCo
   handle('latex:select-compiler',async(_e,engine:LatexEngine)=>{const result=await dialog.showOpenDialog(owner(),{title:`选择 ${engine} 编译器`,filters:[{name:'TeX 编译器',extensions:process.platform==='win32'?['exe']:['*']}],properties:['openFile']});return result.canceled?compiler.compilers():compiler.configure(engine,result.filePaths[0])})
   handle('latex:install-compiler',()=>compiler.install())
   handle('latex:sync',(_e,id,build)=>compiler.sync(id,build))
+  handle('latex:assist-history',(_e,id)=>assist.history(id))
+  handle('latex:assist',(_e,input:LatexAssistRequest)=>assist.ask(input))
+  handle('latex:assist-decide',(_e,id,messageId,proposalId,action)=>assist.decide(id,messageId,proposalId,action))
+  handle('latex:assist-clear',(_e,id)=>assist.clear(id))
 }

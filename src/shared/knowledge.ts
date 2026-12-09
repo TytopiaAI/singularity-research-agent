@@ -84,6 +84,10 @@ export interface KnowledgeApi {
   projectChatSync(projectId: string): Promise<import('./project-chat').ProjectChatState>
   /** Stop the project conversation's running turn. */
   projectChatCancel(projectId: string): Promise<void>
+  /** Mark one of the three saved ideas and ask the model to deepen only that one. */
+  selectIdea(projectId: string, ideaId: string): Promise<import('./project-chat').ProjectChatState>
+  /** Ask for a new trio. The main process attaches the ideation skill. */
+  requestIdeas(projectId: string): Promise<import('./project-chat').ProjectChatState>
   materials(projectId: string): Promise<ProjectMaterial[]>
   addMaterial(input: { projectId: string; paperId: string; cardId?: string; insightId?: string; sourceId?: string; category: ProjectMaterial['category'] }): Promise<ProjectMaterial>
   removeMaterial(id: string): Promise<void>

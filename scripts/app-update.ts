@@ -15,7 +15,7 @@ interface Journal { schema:1; id:string; status:'prepared'|'applying'|'committed
 
 export function managedPath(file:string){
   if(typeof file!=='string'||!file||file.includes('\\')||file.startsWith('/')||/[\x00-\x1f<>:"|?*]/.test(file)||file.split('/').some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(p)))throw Error('更新文件路径无效。')
-  const allowed=/^dist\//.test(file)||/^dist-electron\/(main\.js|harness-launcher\.js|preload\.cjs|chat-appearance\.cjs)$/.test(file)||/^build\/(icon\.png|icon-ui\.png|icon\.ico)$/.test(file)||/^packages\/harness-extension\/(package\.json|index\.js|review\.js|answer-colors\.js|client\.js)$/.test(file)||/^skills\//.test(file)
+  const allowed=/^dist\//.test(file)||/^dist-electron\/(main\.js|harness-launcher\.js|preload\.cjs|chat-appearance\.cjs)$/.test(file)||/^build\/(icon\.png|icon-ui\.png|icon\.ico)$/.test(file)||/^packages\/harness-extension\/(package\.json|index\.js|review\.js|answer-colors\.js|client\.js|ideas\.js)$/.test(file)||/^skills\//.test(file)
   if(!allowed||file.endsWith('.map'))throw Error('更新不能修改运行环境、依赖或用户数据：'+file)
   return file
 }
@@ -33,7 +33,7 @@ export function runtimeContract(root:string):RuntimeContract{
 export function payload(root:string):Map<string,Buffer>{
   const result=new Map<string,Buffer>()
   for(const folder of ['dist','dist-electron','skills'])for(const file of walk(path.join(root,folder))){const name=folder+'/'+file;if(name.endsWith('.map'))continue;managedPath(name);result.set(name,fs.readFileSync(inside(root,name)))}
-  for(const file of ['build/icon.png','build/icon-ui.png','build/icon.ico','packages/harness-extension/package.json','packages/harness-extension/index.js','packages/harness-extension/review.js','packages/harness-extension/answer-colors.js','packages/harness-extension/client.js'])result.set(file,fs.readFileSync(inside(root,managedPath(file))))
+  for(const file of ['build/icon.png','build/icon-ui.png','build/icon.ico','packages/harness-extension/package.json','packages/harness-extension/index.js','packages/harness-extension/review.js','packages/harness-extension/answer-colors.js','packages/harness-extension/client.js','packages/harness-extension/ideas.js'])result.set(file,fs.readFileSync(inside(root,managedPath(file))))
   if(!result.has('dist/index.html')||!result.has('dist-electron/main.js')||result.size>10000||[...result.values()].reduce((n,b)=>n+b.length,0)>200*1024*1024)throw Error('程序构建不完整或超过日常更新范围。')
   return result
 }

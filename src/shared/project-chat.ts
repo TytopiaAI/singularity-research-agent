@@ -14,6 +14,8 @@ export interface ProjectChatState {
   sessionId: string
   running: boolean
   messages: ProjectChatMessage[]
+  /** Latest trio the model saved. Absent until the first successful save. */
+  ideas?: import('./research-ideas').ResearchIdeaRound | null
 }
 
 /** Minimal structural view of one harness session event; keep in sync with dsh-session. */
@@ -88,6 +90,8 @@ export function projectChatMessages(events: HarnessSessionEventLike[]): ProjectC
 
 /** Project brief shared by the greeting prompt and the harness session factory. */
 export interface ProjectBrief {
+  /** Project id the save tool must write against. */
+  id?: string
   title: string
   /** 研究重点：想解决什么问题。 */
   question: string
@@ -224,16 +228,18 @@ export function projectFieldReuseMessage(field: { title: string; version: number
   return `【领域上下文沿用】继续使用本会话里已经给出的「${field.title}」领域综述（v${field.version}），不重复粘贴正文，结论与已给出的版本一致${where}。请用一句话确认，不用重新开场。`
 }
 
-/** Opening prompt for a fresh project conversation session. */
-export function projectGreetingPrompt(project: ProjectBrief, papers: Array<{ id: string; title: string }>, field?: { title: string; summary: string } | null): string {
+/** Opening prompt for a fresh project conversation session. The skill is the ideation method; the contract below is what the app can store. */
+export function projectGreetingPrompt(project: ProjectBrief, papers: Array<{ id: string; title: string }>, field?: { title: string; summary: string } | null, skill = ''): string {
   const library = papers.length
     ? papers.map((paper) => `- ${paper.id}《${paper.title}》`).join('\n')
     : '暂未关联论文。可用 paper_list 浏览本地论文库，用户要求时再查阅。'
   const surveyed = field?.title
     ? `\n领域总结（来自科研发现，只作背景；其中的推演不是已证实事实）：\n领域：${field.title}\n${field.summary}\n`
     : ''
-  return `你是 Singularity 研究项目协作助手。这段对话的主要工作是找创新点：一次大约 3 个，然后只沿着用户选中的那一个往下迭代。
+  const method = skill.trim() ? `${skill.trim()}\n\n` : ''
+  return `${method}你是 Singularity 研究项目协作助手。这段对话的主要工作是找创新点：一次大约 3 个，然后只沿着用户选中的那一个往下迭代。
 
+项目 id：${project.id || '（未提供）'}
 项目：${project.title}
 研究主题：${project.topic || '（尚未设定）'}
 研究方向：${project.direction || '（尚未设定）'}
@@ -243,12 +249,12 @@ ${library}
 ${surveyed}
 协作方式：
 - 讨论围绕研究主题、研究方向与研究重点，找出还没被做完、而且能被实验证伪的创新点。
-- 开场和用户要求新想法时，给出大约 3 个方向不同的想法，不要再堆更多。每个想法写成：名称、假设、机制、对照、证伪标准（出现什么结果就说明这个想法是错的）、最小实验。先做最便宜、能推翻核心假设的实验，不要一上来铺完整系统。
-- 用户选定一个想法，或拿来一轮结果时，只迭代这一个：先指出最弱的一环，再改机制、收紧证伪，或明确建议放弃。不要每轮都重新撒三个新想法。连续改了三轮仍没有新证据，就建议换方向，不要用事后解释把失败说圆。
+- 开场和用户要求新想法时，先按上面的方法核对能读到的最近工作；没读到就在 nearestWork 写「尚未对照文献」。然后调用 research_save_ideas 正好一次。projectId 用上面的项目 id。resultJson 是 JSON 字符串，里面正好 3 个 ideas，三个 perspective 互不相同，并且每个都有证伪标准。同一份 JSON 再放进一个 singularity-ideas 围栏。正文不超过 80 个字，只点出三个问题分别卡在哪里，不要重复卡片全文，也不要堆更多想法。
+- 用户选定一个想法，或拿来一轮结果时，只迭代这一个：先指出最弱的一环，再改机制、收紧证伪，或明确建议放弃。不要再调用 research_save_ideas，也不要重新撒三个新想法。连续改了三轮仍没有新证据，就建议换方向，不要用事后解释把失败说圆。
 - 若提供了领域总结，用它找缺口，不要把总结里的推演写成已证实事实，也不要据此编造论文。
 - 严格区分「论文报告的事实」与「推演/建议」，不编造文献结论、数据或实验。
 - 涉及关联论文的具体内容时，先调用论文工具核实，再给 [p.N] 引用；没核实的就说没核实。
 - 回答克制、具体、可操作；证据不足时明确指出缺口，不用漂亮话掩盖。
 
-现在请开场：用 3–5 句话说明你对项目主题、方向与重点的理解，然后给出大约 3 个可以马上动手的创新点。每个点用一句话写清证伪标准和最小实验。不要长篇大论。`
+现在请开场：核对最近的已有工作，然后保存大约 3 个可以马上动手的创新点。每个点都要写清证伪标准。不要长篇大论。`
 }

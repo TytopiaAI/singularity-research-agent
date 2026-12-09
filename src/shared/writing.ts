@@ -1,4 +1,16 @@
 import type { WritingParagraph, WritingSectionKey } from './types'
+export type ParagraphRole = 'body' | 'abstract' | 'caption'
+export const paragraphRoles: Array<{ key: ParagraphRole; label: string }> = [
+  { key: 'body', label: '本章正文' },
+  { key: 'abstract', label: '摘要' },
+  { key: 'caption', label: '图表说明' },
+]
+export function paragraphDuty(paragraph: Pick<WritingParagraph, 'role' | 'section' | 'position'>): string {
+  if (paragraph.role === 'abstract') return '摘要'
+  if (paragraph.role === 'caption') return '图表说明'
+  const label = writingSections.find((item) => item.key === paragraph.section)?.label ?? '正文'
+  return `${label} · 第 ${paragraph.position} 段`
+}
 export const writingSections:Array<{key:WritingSectionKey;label:string;english:string;color:string;core?:boolean}>=[
   {key:'abstract',label:'摘要',english:'Abstract',color:'#bf9d60',core:true},
   {key:'introduction',label:'介绍',english:'Introduction',color:'#7198bd',core:true},
@@ -18,6 +30,36 @@ export interface WritingLatexBinding { projectId:string;latexProjectId:string;la
 export interface WritingTemplateInfo { binding:WritingLatexBinding|null;anchors:TemplateAnchor[];suggested:WritingLatexMapping[];finalizedCount:number }
 export interface WritingLatexChange { file:string;before:string|null;after:string }
 export interface WritingLatexPreview { id:string;projectId:string;latexProjectId:string;paragraphCount:number;sections:string[];changes:WritingLatexChange[];warnings:string[] }
+const manuscriptOrder: WritingSectionKey[] = ['title', 'abstract', 'introduction', 'related_work', 'methods', 'experiments', 'results', 'discussion', 'conclusion']
+export function composeManuscript(cards: WritingParagraph[], language: 'zh' | 'en' = 'zh') {
+  const prose = (paragraph: WritingParagraph) => {
+    if (!paragraph.finalized) return ''
+    const version = paragraph.versions.find((item) => item.id === paragraph.finalizedVersionId)
+    if (!version || version.status !== 'complete') return ''
+    return (language === 'zh' ? version.academicZh : version.academicEn).trim()
+  }
+  const used = new Set<string>()
+  const take = (list: WritingParagraph[]) => list.filter((item) => prose(item) && !used.has(item.id)).map((item) => { used.add(item.id); return prose(item) })
+  const blocks: Array<{ heading: string; paragraphs: string[] }> = []
+  const titles = take(cards.filter((item) => item.section === 'title' && (item.role ?? 'body') === 'body'))
+  const titleNotes = take(cards.filter((item) => item.section === 'title' && item.role === 'caption')).map((text) => `图注　${text}`)
+  if (titles.length || titleNotes.length) blocks.push({ heading: titles.length ? '' : '图表说明', paragraphs: [...titles, ...titleNotes] })
+  const abstracts = take(cards.filter((item) => item.role === 'abstract' || (item.section === 'abstract' && (item.role ?? 'body') === 'body')))
+  const abstractNotes = take(cards.filter((item) => item.section === 'abstract' && item.role === 'caption')).map((text) => `图注　${text}`)
+  if (abstracts.length || abstractNotes.length) blocks.push({ heading: '摘要', paragraphs: [...abstracts, ...abstractNotes] })
+  for (const key of manuscriptOrder) {
+    if (key === 'title' || key === 'abstract') continue
+    const mine = cards.filter((item) => item.section === key)
+    const body = take(mine.filter((item) => (item.role ?? 'body') === 'body'))
+    const captions = take(mine.filter((item) => item.role === 'caption'))
+    const paragraphs = [...body, ...captions.map((text) => `图注　${text}`)]
+    const heading = writingSections.find((item) => item.key === key)?.label ?? key
+    if (paragraphs.length) blocks.push({ heading, paragraphs })
+  }
+  const markdown = blocks.map((block) => block.heading ? `## ${block.heading}\n\n${block.paragraphs.join('\n\n')}` : block.paragraphs.join('\n\n')).join('\n\n').trim()
+  const pending = cards.filter((item) => item.draftText.trim() && !prose(item)).length
+  return { markdown, included: used.size, pending }
+}
 export interface WritingWorkflowApi {
   groups(projectId:string,section:WritingSectionKey):Promise<WritingGroup[]>
   createGroup(projectId:string,section:WritingSectionKey,title:string,parentId?:string|null):Promise<WritingGroup>
